@@ -173,6 +173,8 @@ details[open] summary { margin-bottom: 8px; }
 .card .nota b { color: var(--c, var(--accent)); }
 .card a { color: var(--accent); font-size: 12px; overflow-wrap: anywhere; }
 .card select, .card input { padding: 6px 8px; font-size: 13px; }
+.card .acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.card .nota.ia { color: var(--muted); font-style: italic; }
 .card details { padding: 4px 8px; font-size: 12px; }
 .card details summary { font-size: 12px; }
 .card details ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
@@ -308,7 +310,7 @@ details[open] summary { margin-bottom: 8px; }
     <section class="tiles st" id="apr-tiles" aria-label="Roteiros por status"></section>
     <section class="panel" aria-labelledby="h-apr">
       <h2 id="h-apr">Fluxo de aprovação</h2>
-      <p class="hint">Cada roteiro começa em "Aguardando aprovação". Para pedir ajuste ou reprovar, escolha o tipo de solicitação e descreva o motivo: tudo fica no histórico do roteiro e no resumo de motivos abaixo. Ao salvar alterações num roteiro "Em ajuste", ele passa sozinho para "Ajustado". Depois de publicar, marque "Postado no perfil" e cole o link do post.</p>
+      <p class="hint">Cada roteiro começa em "Aguardando aprovação". Para pedir ajuste ou reprovar, escolha o tipo de solicitação e descreva o motivo: tudo fica no histórico do roteiro e no resumo de motivos abaixo. Ao pedir um ajuste, a IA reescreve o roteiro sozinha seguindo o pedido e ele vai para "Aprovar ajuste". Confira e clique em "Aprovar ajuste" para levá-lo a "Aprovado" (ou peça um novo ajuste, ou volte à versão anterior). Depois de publicar, marque "Publicado no perfil" e cole o link do post.</p>
       <div class="apr-bar">
         <input type="search" id="aq" placeholder="Buscar roteiro" aria-label="Buscar roteiro no fluxo de aprovação">
         <select id="af-formato" aria-label="Filtrar por formato"><option value="">Todos os formatos</option></select>
@@ -740,11 +742,11 @@ async function apagarItem(id) {
 /* ---------- Aprovação de conteúdo ---------- */
 const STATUS = [
   { id: "gerado", nome: "Aguardando aprovação", cor: "#5A6B78" },
+  { id: "ajuste", nome: "Em ajuste (IA)", cor: "#A53618" },
+  { id: "ajustado", nome: "Aprovar ajuste", cor: "#1C5276" },
   { id: "aprovado", nome: "Aprovado", cor: "#2E7D4F" },
-  { id: "ajuste", nome: "Em ajuste", cor: "#A53618" },
-  { id: "ajustado", nome: "Ajustado", cor: "#1C5276" },
   { id: "reprovado", nome: "Reprovado", cor: "#9B2C2C" },
-  { id: "postado", nome: "Postado no perfil", cor: "#134B9E" }
+  { id: "postado", nome: "Publicado no perfil", cor: "#134B9E" }
 ];
 const MOTIVOS = ["Tom de voz", "Gancho ou capa", "Tema ou abordagem", "Tamanho do texto", "Chamada para ação (CTA)", "Identidade visual", "Informação incorreta ou sensível", "Fora da linha editorial", "Outro"];
 const statusDe = (i) => (STATUS.some(s => s.id === i.status) ? i.status : "gerado");
@@ -775,6 +777,57 @@ async function mudarStatus(id, novo, texto, motivo) {
   catch (e) { aprStatus("Não foi possível salvar o novo status.", true); }
   renderLista(); renderAprovacao();
   if (pedeMotivo) avaliarAprendizado(it, novo, motivo, nota);
+  if (novo === "ajuste") aplicarAjusteIA(it.id, motivo, nota);
+}
+const ajustando = new Set();
+async function aplicarAjusteIA(id, motivo, pedido) {
+  const it = state.items.find(x => x.id === id); if (!it || ajustando.has(id)) return;
+  if (!motivo || !pedido) { const h = [...(it.historicoStatus || [])].reverse().find(x => x.status === "ajuste" && x.nota); motivo = motivo || h?.motivo || "Outro"; pedido = pedido || h?.nota || ""; }
+  if (!pedido) { aprStatus("Não encontrei a descrição do ajuste. Peça o ajuste de novo descrevendo o que mudar.", true); return; }
+  ajustando.add(id); renderAprovacao();
+  aprStatus("A IA está aplicando o ajuste em “" + (it.titulo || it.tema) + "”… isso pode levar até 1 minuto.");
+  const regras = regrasParaGerar(it.formato);
+  const prompt = BASE +
+    "\n\nFORMATO: " + nomeFormato(it.formato) +
+    (regras.length ? "\n\nAPRENDIZADOS DE AJUSTES ANTERIORES (siga todos):\n- " + regras.map(r => r.texto).join("\n- ") : "") +
+    "\n\nTAREFA: a equipe pediu um AJUSTE no roteiro abaixo. Reescreva o roteiro COMPLETO aplicando o pedido. Mude só o que for necessário para atender ao pedido; mantenha a mesma estrutura, seções, título no padrão \"DOC: Roteiro - ...\", links e IDs de materiais que já estão no texto. Responda somente com o roteiro final, sem comentários antes ou depois." +
+    "\n\nPEDIDO DE AJUSTE\nTipo de solicitação: " + motivo + "\nDescrição: " + pedido +
+    "\n\nROTEIRO ATUAL:\n" + String(it.texto || "");
+  let texto = "", falha = "";
+  try {
+    texto = await streamRoteiro(prompt);
+    const incompleto = texto.includes(MARCA_INCOMPLETO);
+    texto = texto.replace(MARCA_INCOMPLETO, "").trim();
+    if (!texto) falha = "a resposta veio vazia";
+    else if (incompleto) falha = "a resposta parou antes do fim";
+    else if (texto.length < String(it.texto || "").length * 0.4) falha = "a resposta veio curta demais";
+  } catch (e) { falha = e?.message === "WORKER_NAO_CONFIGURADO" ? "o Worker não está configurado" : "o serviço de IA não respondeu"; }
+  ajustando.delete(id);
+  const atual = state.items.find(x => x.id === id) || it;
+  if (falha) {
+    atual.ajusteErro = "A IA não conseguiu aplicar o ajuste (" + falha + "). Tente de novo.";
+    aprStatus(atual.ajusteErro, true); renderAprovacao(); return;
+  }
+  delete atual.ajusteErro;
+  atual.versoes = (Array.isArray(atual.versoes) ? atual.versoes : []).concat({ em: new Date().toISOString(), texto: atual.texto, titulo: atual.titulo }).slice(-5);
+  atual.texto = texto; atual.titulo = tituloDoDoc(texto, atual.tema);
+  registrarStatus(atual, "ajustado", "Ajuste aplicado pela IA: " + pedido.slice(0, 140));
+  tocar(atual); publicar([atual], []);
+  try { await state.store.salvar(atual); aprStatus("Ajuste aplicado pela IA em “" + (atual.titulo || atual.tema) + "”. Confira o roteiro e clique em \"Aprovar ajuste\"."); }
+  catch (e) { aprStatus("O ajuste foi aplicado, mas não foi salvo no histórico.", true); }
+  if (state.atualId === id) { $("doc").value = atual.texto; state.textoSalvo = atual.texto; }
+  renderLista(); renderAprovacao();
+}
+async function restaurarVersao(id) {
+  const it = state.items.find(x => x.id === id); if (!it || !Array.isArray(it.versoes) || !it.versoes.length) return;
+  const v = it.versoes[it.versoes.length - 1];
+  it.versoes = it.versoes.slice(0, -1);
+  it.texto = v.texto; it.titulo = v.titulo || tituloDoDoc(v.texto, it.tema);
+  registrarStatus(it, "gerado", "Ajuste da IA desfeito; voltou à versão anterior");
+  tocar(it); publicar([it], []);
+  try { await state.store.salvar(it); aprStatus("Voltou à versão anterior de “" + (it.titulo || it.tema) + "”. Ele está de novo em Aguardando aprovação."); } catch (e) { aprStatus("Não foi possível salvar.", true); }
+  if (state.atualId === id) { $("doc").value = it.texto; state.textoSalvo = it.texto; }
+  renderLista(); renderAprovacao();
 }
 function renderAprovacao() {
   renderAprendizados();
@@ -810,16 +863,26 @@ function cardAprovacao(i, s) {
   card.style.setProperty("--c", s.cor);
   card.append(el("button", { class: "t", type: "button", title: "Abrir o roteiro", onclick: () => { mostrar("rot"); abrirItem(i.id); window.scrollTo({ top: 0, behavior: "smooth" }); } }, i.titulo || i.tema));
   card.append(el("div", { class: "chips" }, el("span", { class: "chip f" }, nomeFormato(i.formato)), el("span", { class: "chip" }, nomeCta(i.cta))));
-  card.append(el("div", { class: "meta" }, "Criado em " + fmtData(i.criadoEm) + (i.postadoEm ? " · postado em " + fmtData(i.postadoEm) : "")));
+  card.append(el("div", { class: "meta" }, "Criado em " + fmtData(i.criadoEm) + (i.postadoEm ? " · publicado em " + fmtData(i.postadoEm) : "")));
   if (ultNota) { const n = el("div", { class: "nota" }, el("b", null, stInfo(ultNota.status).nome + (ultNota.motivo ? " (" + ultNota.motivo + ")" : "") + ": "), ultNota.nota); n.style.setProperty("--c", stInfo(ultNota.status).cor); card.append(n); }
   if (i.linkPost) card.append(el("a", { href: i.linkPost, target: "_blank", rel: "noopener" }, "Ver post no Instagram"));
+  if (s.id === "ajuste") {
+    if (ajustando.has(i.id)) card.append(el("div", { class: "nota ia" }, "IA aplicando o ajuste…"));
+    else card.append(el("div", { class: "nota" }, el("b", null, "Ajuste pendente: "), i.ajusteErro || "a IA ainda não aplicou este ajuste."),
+      el("button", { class: "btn small", type: "button", onclick: () => aplicarAjusteIA(i.id) }, "Aplicar ajuste com IA"));
+  }
+  if (s.id === "ajustado") {
+    const acoes = el("div", { class: "acoes" }, el("button", { class: "btn small", type: "button", onclick: () => mudarStatus(i.id, "aprovado", "Ajuste aprovado") }, "Aprovar ajuste"));
+    if (Array.isArray(i.versoes) && i.versoes.length) acoes.append(el("button", { class: "btn small ghost", type: "button", onclick: () => restaurarVersao(i.id) }, "Voltar à versão anterior"));
+    card.append(acoes);
+  }
   const sel = el("select", { "aria-label": "Novo status" });
   STATUS.forEach(x => { const o = el("option", { value: x.id }, x.nome); if (x.id === s.id) o.selected = true; sel.append(o); });
   const mot = el("select", { "aria-label": "Tipo de solicitação" });
   mot.append(el("option", { value: "" }, "Tipo de solicitação…"));
   MOTIVOS.forEach(m => mot.append(el("option", { value: m }, m)));
   const txt = el("input", { type: "text", "aria-label": "Comentário ou link do post" });
-  const dica = () => { const v = sel.value; mot.hidden = !(v === "ajuste" || v === "reprovado"); txt.placeholder = v === "ajuste" ? "O que precisa ajustar? (obrigatório)" : v === "reprovado" ? "Motivo da reprovação (obrigatório)" : v === "postado" ? "Link do post (opcional)" : "Comentário (opcional)"; };
+  const dica = () => { const v = sel.value; mot.hidden = !(v === "ajuste" || v === "reprovado"); txt.placeholder = v === "ajuste" ? "O que precisa ajustar? (obrigatório)" : v === "reprovado" ? "Motivo da reprovação (obrigatório)" : v === "postado" ? "Link do post publicado (opcional)" : "Comentário (opcional)"; };
   sel.addEventListener("change", dica); dica();
   const btn = el("button", { class: "btn small", type: "button", onclick: () => mudarStatus(i.id, sel.value, txt.value, mot.value) }, "Atualizar status");
   card.append(sel, mot, txt, btn);
@@ -1048,10 +1111,10 @@ async function salvarAlteracoes() {
   const it = state.items.find(x => x.id === state.atualId); if (!it) return;
   it.texto = $("doc").value; it.titulo = tituloDoDoc(it.texto, it.tema); state.textoSalvo = it.texto;
   const virouAjustado = statusDe(it) === "ajuste";
-  if (virouAjustado) registrarStatus(it, "ajustado", "Roteiro editado e salvo");
+  if (virouAjustado) registrarStatus(it, "ajustado", "Ajuste feito à mão e salvo");
   tocar(it);
   publicar([it], []);
-  try { await state.store.salvar(it); info(virouAjustado ? "Alterações salvas. O roteiro passou para Ajustado no fluxo de aprovação." : "Alterações salvas."); } catch (e) { erro("Não foi possível salvar as alterações."); }
+  try { await state.store.salvar(it); info(virouAjustado ? "Alterações salvas. O roteiro passou para Aprovar ajuste no fluxo de aprovação." : "Alterações salvas."); } catch (e) { erro("Não foi possível salvar as alterações."); }
   atualizarBotoesDoc(); renderLista();
 }
 
