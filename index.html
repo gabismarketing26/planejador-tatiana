@@ -178,6 +178,26 @@ details[open] summary { margin-bottom: 8px; }
 .card details { padding: 4px 8px; font-size: 12px; }
 .card details summary { font-size: 12px; }
 .card details ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+/* Card sobreposto do roteiro */
+#dlg-rot { border: 0; padding: 0; border-radius: 16px; width: min(920px, 96vw); max-height: 92vh; background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px rgba(0,0,0,.28); }
+#dlg-rot::backdrop { background: rgba(15, 29, 44, .55); }
+#dlg-rot .dl { display: flex; flex-direction: column; max-height: 92vh; }
+#dlg-rot .dl-top { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); border-top: 4px solid var(--c, var(--accent)); border-radius: 16px 16px 0 0; }
+#dlg-rot .dl-top h2 { font-size: 22px; overflow-wrap: anywhere; }
+#dlg-rot .dl-top .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+#dlg-rot .x { background: none; border: 1px solid var(--line); border-radius: 999px; width: 34px; height: 34px; font-size: 18px; line-height: 1; cursor: pointer; color: var(--ink); flex: none; }
+#dlg-rot .dl-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--bg); }
+#dlg-rot .dl-body { overflow: auto; padding: 16px 20px; flex: 1 1 auto; min-height: 120px; }
+#dlg-rot .doc-view { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-body); font-size: 14px; line-height: 1.6; margin: 0; }
+#dlg-rot textarea.doc-edit { width: 100%; min-height: 50vh; font-family: var(--font-body); font-size: 14px; line-height: 1.6; }
+#dlg-rot .dl-foot { border-top: 1px solid var(--line); padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); border-radius: 0 0 16px 16px; }
+#dlg-rot .dl-foot .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#dlg-rot .dl-foot select { flex: 0 1 240px; }
+#dlg-rot .dl-foot input { flex: 1 1 260px; }
+#dlg-st { font-size: 13px; min-height: 18px; color: var(--muted); }
+#dlg-st.err { color: #b3261e; }
+#dlg-st.ia { color: var(--accent); font-weight: 600; }
+@media (max-width: 640px) { #dlg-rot { width: 100vw; max-height: 100vh; border-radius: 0; } #dlg-rot .dl { max-height: 100vh; } }
 .chip.st { background: transparent; border: 1px solid var(--c, var(--accent)); color: var(--c, var(--accent)); font-weight: 600; }
 
 @media (max-width: 900px) {
@@ -194,6 +214,7 @@ details[open] summary { margin-bottom: 8px; }
 </style>
 </head>
 <body>
+<dialog id="dlg-rot" aria-labelledby="dlg-titulo"><div class="dl" id="dlg-conteudo"></div></dialog>
 <div id="gate">
   <div class="box">
     <h1>Planejador da Tatiana</h1>
@@ -310,7 +331,7 @@ details[open] summary { margin-bottom: 8px; }
     <section class="tiles st" id="apr-tiles" aria-label="Roteiros por status"></section>
     <section class="panel" aria-labelledby="h-apr">
       <h2 id="h-apr">Fluxo de aprovação</h2>
-      <p class="hint">Cada roteiro começa em "Aguardando aprovação". Para pedir ajuste ou reprovar, escolha o tipo de solicitação e descreva o motivo: tudo fica no histórico do roteiro e no resumo de motivos abaixo. Ao pedir um ajuste, a IA reescreve o roteiro sozinha seguindo o pedido e ele vai para "Aprovar ajuste". Confira e clique em "Aprovar ajuste" para levá-lo a "Aprovado" (ou peça um novo ajuste, ou volte à versão anterior). Depois de publicar, marque "Publicado no perfil" e cole o link do post.</p>
+      <p class="hint">Cada roteiro começa em "Aguardando aprovação". Para pedir ajuste ou reprovar, escolha o tipo de solicitação e descreva o motivo: tudo fica no histórico do roteiro e no resumo de motivos abaixo. Clique no título de um roteiro para abri-lo num card, com copiar, baixar e pedir ajuste. Ao pedir um ajuste, a IA reescreve sozinha só as partes necessárias seguindo o pedido e ele vai para "Aprovar ajuste". Confira e clique em "Aprovar ajuste" para levá-lo a "Aprovado" (ou peça um novo ajuste, ou volte à versão anterior). Depois de publicar, marque "Publicado no perfil" e cole o link do post.</p>
       <div class="apr-bar">
         <input type="search" id="aq" placeholder="Buscar roteiro" aria-label="Buscar roteiro no fluxo de aprovação">
         <select id="af-formato" aria-label="Filtrar por formato"><option value="">Todos os formatos</option></select>
@@ -701,7 +722,7 @@ function renderLista() {
   if (!$("view-apr").hidden) renderAprovacao();
   if (!its.length) { box.append(el("div", { class: "empty" }, vis().length ? "Nenhum roteiro com esses filtros." : "Nenhum roteiro criado ainda. O primeiro aparece aqui.")); return; }
   its.forEach(i => {
-    const abrir = el("button", { class: "t", type: "button", onclick: () => abrirItem(i.id) }, i.titulo || i.tema);
+    const abrir = el("button", { class: "t", type: "button", title: "Ver o roteiro", onclick: () => abrirCard(i.id) }, i.titulo || i.tema);
     const fb = el("button", { class: "icon", type: "button", "aria-pressed": String(!!i.favorito), title: "Favoritar", onclick: () => alternarFav(i.id) }, i.favorito ? "★ Favorito" : "☆ Favoritar");
     let confirma = false;
     const del = el("button", { class: "icon", type: "button", onclick: () => { if (!confirma) { confirma = true; del.textContent = "Confirmar exclusão"; setTimeout(() => { confirma = false; del.textContent = "Excluir"; }, 3000); } else apagarItem(i.id); } }, "Excluir");
@@ -758,7 +779,7 @@ function registrarStatus(it, novo, nota, motivo) {
   if (motivo) reg.motivo = motivo;
   it.historicoStatus = (Array.isArray(it.historicoStatus) ? it.historicoStatus : []).concat(reg).slice(-60);
 }
-function aprStatus(msg, err) { $("apr-status").textContent = msg; $("apr-status").className = "status" + (err ? " err" : ""); }
+function aprStatus(msg, err) { $("apr-status").textContent = msg; $("apr-status").className = "status" + (err ? " err" : ""); const d = $("dlg-st"); if (d && $("dlg-rot").open) { d.textContent = msg; d.className = err ? "err" : ""; } }
 async function mudarStatus(id, novo, texto, motivo) {
   const it = state.items.find(x => x.id === id); if (!it) return;
   texto = (texto || "").trim();
@@ -775,48 +796,78 @@ async function mudarStatus(id, novo, texto, motivo) {
   publicar([it], []);
   try { await state.store.salvar(it); aprStatus("“" + (it.titulo || it.tema) + "” agora está em " + stInfo(novo).nome + "." + (pedeMotivo ? " Avaliando se o pedido vale para os próximos conteúdos…" : "")); }
   catch (e) { aprStatus("Não foi possível salvar o novo status.", true); }
-  renderLista(); renderAprovacao();
+  renderLista(); renderAprovacao(); renderCard(true);
   if (pedeMotivo) avaliarAprendizado(it, novo, motivo, nota);
   if (novo === "ajuste") aplicarAjusteIA(it.id, motivo, nota);
 }
 const ajustando = new Set();
+// Divide o roteiro nas seções separadas por "---" (cada uma começa pela linha de título).
+function secoesDoc(texto) {
+  const partes = [], linhas = String(texto || "").split("\n"); let atual = [];
+  for (const l of linhas) { if (/^\s*-{3,}\s*$/.test(l)) { partes.push(atual.join("\n")); atual = []; } else atual.push(l); }
+  partes.push(atual.join("\n"));
+  return partes;
+}
+const tituloSecao = (bloco) => (String(bloco).split("\n").find(l => l.trim() && !/^\s*=+\s*$/.test(l)) || "").trim();
+const chaveSecao = (t) => { const n = t.match(/^\D{0,4}(\d+)\./); if (/^DOC:/i.test(t)) return "doc"; if (n) return "n" + n[1]; return t.normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase().slice(0, 30); };
+// Junta as seções reescritas pela IA no roteiro original; devolve null se nada casar.
+function mesclarSecoes(original, resposta) {
+  const orig = secoesDoc(original), novas = secoesDoc(resposta).filter(b => b.trim());
+  const idx = new Map(orig.map((b, i) => [chaveSecao(tituloSecao(b)), i]));
+  let trocadas = 0;
+  for (const b of novas) {
+    const t = tituloSecao(b), i = idx.get(chaveSecao(t));
+    if (i == null || !t) continue;
+    const lead = (orig[i].match(/^\n*/) || [""])[0], trail = (orig[i].match(/\n*$/) || [""])[0];
+    orig[i] = lead + b.trim() + trail; trocadas++;
+  }
+  return trocadas ? { texto: orig.join("\n---\n"), trocadas } : null;
+}
 async function aplicarAjusteIA(id, motivo, pedido) {
   const it = state.items.find(x => x.id === id); if (!it || ajustando.has(id)) return;
   if (!motivo || !pedido) { const h = [...(it.historicoStatus || [])].reverse().find(x => x.status === "ajuste" && x.nota); motivo = motivo || h?.motivo || "Outro"; pedido = pedido || h?.nota || ""; }
   if (!pedido) { aprStatus("Não encontrei a descrição do ajuste. Peça o ajuste de novo descrevendo o que mudar.", true); return; }
-  ajustando.add(id); renderAprovacao();
-  aprStatus("A IA está aplicando o ajuste em “" + (it.titulo || it.tema) + "”… isso pode levar até 1 minuto.");
+  ajustando.add(id); renderAprovacao(); renderCard();
+  aprStatus("A IA está aplicando o ajuste em “" + (it.titulo || it.tema) + "”…");
   const regras = regrasParaGerar(it.formato);
   const prompt = BASE +
     "\n\nFORMATO: " + nomeFormato(it.formato) +
     (regras.length ? "\n\nAPRENDIZADOS DE AJUSTES ANTERIORES (siga todos):\n- " + regras.map(r => r.texto).join("\n- ") : "") +
-    "\n\nTAREFA: a equipe pediu um AJUSTE no roteiro abaixo. Reescreva o roteiro COMPLETO aplicando o pedido. Mude só o que for necessário para atender ao pedido; mantenha a mesma estrutura, seções, título no padrão \"DOC: Roteiro - ...\", links e IDs de materiais que já estão no texto. Responda somente com o roteiro final, sem comentários antes ou depois." +
+    "\n\nTAREFA: a equipe pediu um AJUSTE no roteiro abaixo. O roteiro é dividido em seções separadas por linhas \"---\"; cada seção começa pela sua linha de título (ex.: \"📝 2. ROTEIRO CENA A CENA...\")." +
+    "\nDevolva SOMENTE as seções que precisam mudar para atender ao pedido, cada uma começando pela linha de título EXATAMENTE como está no roteiro, com o conteúdo completo e já ajustado da seção. Separe as seções por uma linha \"---\"." +
+    "\nNão devolva seções que não mudam. Mantenha links e IDs de materiais. Se o pedido afetar o título do documento, devolva também a seção que começa por \"DOC:\". Nada de comentários antes ou depois." +
     "\n\nPEDIDO DE AJUSTE\nTipo de solicitação: " + motivo + "\nDescrição: " + pedido +
     "\n\nROTEIRO ATUAL:\n" + String(it.texto || "");
-  let texto = "", falha = "";
+  let resposta = "", falha = "", texto = "", trocadas = 0;
   try {
-    texto = await streamRoteiro(prompt);
-    const incompleto = texto.includes(MARCA_INCOMPLETO);
-    texto = texto.replace(MARCA_INCOMPLETO, "").trim();
-    if (!texto) falha = "a resposta veio vazia";
+    resposta = await streamRoteiro(prompt, null, (parcial) => { if (cardAberto === id) { const d = $("dlg-st"); if (d) { d.className = "ia"; d.textContent = "IA reescrevendo as partes pedidas… (" + parcial.length + " caracteres)"; } } });
+    const incompleto = resposta.includes(MARCA_INCOMPLETO);
+    resposta = resposta.replace(MARCA_INCOMPLETO, "").trim();
+    if (!resposta) falha = "a resposta veio vazia";
     else if (incompleto) falha = "a resposta parou antes do fim";
-    else if (texto.length < String(it.texto || "").length * 0.4) falha = "a resposta veio curta demais";
+    else {
+      const m = mesclarSecoes(it.texto, resposta);
+      if (m) { texto = m.texto; trocadas = m.trocadas; }
+      else if (/DOC:/i.test(resposta) && resposta.length > String(it.texto || "").length * 0.5) { texto = resposta; trocadas = -1; }
+      else falha = "não deu para encaixar a resposta no roteiro";
+    }
   } catch (e) { falha = e?.message === "WORKER_NAO_CONFIGURADO" ? "o Worker não está configurado" : "o serviço de IA não respondeu"; }
   ajustando.delete(id);
   const atual = state.items.find(x => x.id === id) || it;
   if (falha) {
     atual.ajusteErro = "A IA não conseguiu aplicar o ajuste (" + falha + "). Tente de novo.";
-    aprStatus(atual.ajusteErro, true); renderAprovacao(); return;
+    aprStatus(atual.ajusteErro, true); renderAprovacao(); renderCard(); return;
   }
   delete atual.ajusteErro;
   atual.versoes = (Array.isArray(atual.versoes) ? atual.versoes : []).concat({ em: new Date().toISOString(), texto: atual.texto, titulo: atual.titulo }).slice(-5);
   atual.texto = texto; atual.titulo = tituloDoDoc(texto, atual.tema);
   registrarStatus(atual, "ajustado", "Ajuste aplicado pela IA: " + pedido.slice(0, 140));
   tocar(atual); publicar([atual], []);
-  try { await state.store.salvar(atual); aprStatus("Ajuste aplicado pela IA em “" + (atual.titulo || atual.tema) + "”. Confira o roteiro e clique em \"Aprovar ajuste\"."); }
+  const resumo = trocadas > 0 ? " (" + trocadas + (trocadas === 1 ? " seção alterada" : " seções alteradas") + ")" : "";
+  try { await state.store.salvar(atual); aprStatus("Ajuste aplicado pela IA" + resumo + ". Confira e clique em \"Aprovar ajuste\"."); }
   catch (e) { aprStatus("O ajuste foi aplicado, mas não foi salvo no histórico.", true); }
   if (state.atualId === id) { $("doc").value = atual.texto; state.textoSalvo = atual.texto; }
-  renderLista(); renderAprovacao();
+  renderLista(); renderAprovacao(); renderCard(true);
 }
 async function restaurarVersao(id) {
   const it = state.items.find(x => x.id === id); if (!it || !Array.isArray(it.versoes) || !it.versoes.length) return;
@@ -827,7 +878,7 @@ async function restaurarVersao(id) {
   tocar(it); publicar([it], []);
   try { await state.store.salvar(it); aprStatus("Voltou à versão anterior de “" + (it.titulo || it.tema) + "”. Ele está de novo em Aguardando aprovação."); } catch (e) { aprStatus("Não foi possível salvar.", true); }
   if (state.atualId === id) { $("doc").value = it.texto; state.textoSalvo = it.texto; }
-  renderLista(); renderAprovacao();
+  renderLista(); renderAprovacao(); renderCard(true);
 }
 function renderAprovacao() {
   renderAprendizados();
@@ -861,7 +912,7 @@ function cardAprovacao(i, s) {
   const ultNota = [...hist].reverse().find(h => h.nota);
   const card = el("div", { class: "card" });
   card.style.setProperty("--c", s.cor);
-  card.append(el("button", { class: "t", type: "button", title: "Abrir o roteiro", onclick: () => { mostrar("rot"); abrirItem(i.id); window.scrollTo({ top: 0, behavior: "smooth" }); } }, i.titulo || i.tema));
+  card.append(el("button", { class: "t", type: "button", title: "Ver o roteiro", onclick: () => abrirCard(i.id) }, i.titulo || i.tema));
   card.append(el("div", { class: "chips" }, el("span", { class: "chip f" }, nomeFormato(i.formato)), el("span", { class: "chip" }, nomeCta(i.cta))));
   card.append(el("div", { class: "meta" }, "Criado em " + fmtData(i.criadoEm) + (i.postadoEm ? " · publicado em " + fmtData(i.postadoEm) : "")));
   if (ultNota) { const n = el("div", { class: "nota" }, el("b", null, stInfo(ultNota.status).nome + (ultNota.motivo ? " (" + ultNota.motivo + ")" : "") + ": "), ultNota.nota); n.style.setProperty("--c", stInfo(ultNota.status).cor); card.append(n); }
@@ -912,6 +963,8 @@ function lerJson(txt) {
   const m = String(txt || "").replace(/```json|```/g, "").match(/\{[\s\S]*\}/);
   if (!m) return null; try { return JSON.parse(m[0]); } catch (e) { return null; }
 }
+// Não apaga o aviso de "IA aplicando o ajuste" enquanto ele estiver em andamento.
+function aprStatusApz(it, msg) { if (ajustando.has(it.id)) { $("apr-status").textContent = "A IA está aplicando o ajuste… " + msg; return; } aprStatus(msg); }
 async function avaliarAprendizado(it, status, motivo, nota) {
   const existentes = regrasVis().filter(r => r.ativo !== false).map(r => r.id + " | " + r.texto).join("\n") || "(nenhuma)";
   const prompt = [
@@ -932,12 +985,12 @@ async function avaliarAprendizado(it, status, motivo, nota) {
   let r = null;
   try { r = lerJson(await streamRoteiro(prompt)); } catch (e) { r = null; }
   if (!r) r = { geral: MOTIVOS_GERAIS.includes(motivo), regra: nota, formato: "todos", repete: "", porque: "Avaliação automática indisponível; sugestão feita pelo tipo de solicitação." };
-  if (!r.geral) { aprStatus("Pedido registrado. Avaliação: vale só para este roteiro" + (r.porque ? " (" + r.porque + ")" : "") + "."); return; }
+  if (!r.geral) { aprStatusApz(it, "Pedido registrado. Avaliação: vale só para este roteiro" + (r.porque ? " (" + r.porque + ")" : "") + "."); return; }
   const fmt = ["todos", "reels", "carrossel", "card", "story"].includes(r.formato) ? r.formato : "todos";
   const repete = regrasVis().find(x => x.id === r.repete);
   const sg = { id: "g" + proxId(), pendente: true, ativo: false, texto: String(r.regra || nota).slice(0, 300), formato: fmt, motivo, nota, porque: r.porque || "", repete: repete ? repete.id : "", origemId: it.id, origemTitulo: it.titulo || it.tema, criadoEm: new Date().toISOString(), ocorrencias: 1 };
   tocar(sg); state.regras.push(sg); salvarRegras([sg]); renderAprendizados();
-  aprStatus("Pedido registrado e avaliado: pode valer para os próximos conteúdos. Revise a sugestão em Aprendizados, abaixo.");
+  aprStatusApz(it, "Pedido registrado e avaliado: pode valer para os próximos conteúdos. Revise a sugestão em Aprendizados, abaixo.");
 }
 function aceitarSugestao(id, textoEditado) {
   const sg = state.regras.find(x => x.id === id); if (!sg) return;
@@ -1185,6 +1238,93 @@ async function sugerir() {
 }
 
 /* ---------- Copiar e baixar ---------- */
+async function copiarTexto(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; } catch (e) {}
+  const ta = el("textarea", { style: "position:fixed;top:-1000px;opacity:0" }); ta.value = texto;
+  ($("dlg-rot").open ? $("dlg-rot") : document.body).append(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  ta.remove(); return ok;
+}
+
+/* ---------- Card sobreposto do roteiro (histórico e aprovação) ---------- */
+let cardAberto = null, cardEditando = false;
+function abrirCard(id) {
+  if (!state.items.some(x => x.id === id)) return;
+  cardAberto = id; cardEditando = false; renderCard(true);
+  const d = $("dlg-rot"); if (!d.open) d.showModal();
+}
+function fecharCard() { const d = $("dlg-rot"); if (d.open) d.close(); }
+function cardMsg(msg, err) { const d = $("dlg-st"); if (d) { d.textContent = msg; d.className = err ? "err" : ""; } }
+function renderCard(forcar) {
+  const dlg = $("dlg-rot"); if (!cardAberto || (!dlg.open && !forcar)) return;
+  const it = state.items.find(x => x.id === cardAberto);
+  if (!it || it.apagado) { fecharCard(); return; }
+  if (cardEditando && !forcar) return;
+  const box = $("dlg-conteudo"), msgAntes = $("dlg-st") ? [$("dlg-st").textContent, $("dlg-st").className] : ["", ""];
+  const st = stInfo(statusDe(it)), ia = ajustando.has(it.id);
+  box.style.setProperty("--c", st.cor);
+  const top = el("div", { class: "dl-top" },
+    el("div", null,
+      el("h2", { id: "dlg-titulo" }, it.titulo || it.tema),
+      el("div", { class: "chips", style: "margin-top:6px" }, el("span", { class: "chip f" }, nomeFormato(it.formato)), el("span", { class: "chip" }, nomeCta(it.cta)), chipStatus(it)),
+      el("div", { class: "meta" }, "Criado em " + fmtData(it.criadoEm) + ((it.autor || it.alteradoPor) ? " · por " + String(it.autor || it.alteradoPor).split("@")[0] : "") + (it.postadoEm ? " · publicado em " + fmtData(it.postadoEm) : ""))),
+    el("button", { class: "x", type: "button", "aria-label": "Fechar", title: "Fechar", onclick: fecharCard }, "×"));
+  const texto = String(it.texto || "");
+  const tele = secao(texto, /ROTEIRO CENA A CENA/i, true), canva = secao(texto, /PROMPT PARA O CANVA/i, false);
+  const acts = el("div", { class: "dl-acts" },
+    el("button", { class: "btn small", type: "button", onclick: async () => cardMsg(await copiarTexto(it.texto) ? "Roteiro copiado." : "Não foi possível copiar; selecione o texto e use Ctrl+C.", false) }, "Copiar tudo"),
+    el("button", { class: "btn small", type: "button", onclick: () => { baixarTexto(it.texto, it.formato, it.tema); cardMsg("Download do roteiro iniciado."); } }, "Baixar"));
+  if (tele) acts.append(el("button", { class: "btn small ghost", type: "button", onclick: async () => cardMsg(await copiarTexto(tele) ? "Texto do teleprompter copiado." : "Não foi possível copiar.") }, "Copiar teleprompter"));
+  if (canva) acts.append(el("button", { class: "btn small ghost", type: "button", onclick: async () => cardMsg(await copiarTexto(canva) ? "Prompt do Canva copiado. Cole no Canva IA." : "Não foi possível copiar.") }, "Copiar prompt do Canva"));
+  if (it.linkPost) acts.append(el("a", { class: "btn small ghost", href: it.linkPost, target: "_blank", rel: "noopener" }, "Ver post"));
+  const body = el("div", { class: "dl-body" });
+  if (cardEditando) {
+    const ta = el("textarea", { class: "doc-edit", "aria-label": "Texto do roteiro" }); ta.value = texto; body.append(ta);
+    acts.append(el("button", { class: "btn small", type: "button", onclick: () => salvarEdicaoCard(ta.value) }, "Salvar edição"),
+      el("button", { class: "btn small ghost", type: "button", onclick: () => { cardEditando = false; renderCard(true); } }, "Cancelar"));
+  } else {
+    body.append(el("pre", { class: "doc-view" }, texto));
+    if (!ia) acts.append(el("button", { class: "btn small ghost", type: "button", onclick: () => { cardEditando = true; renderCard(true); } }, "Editar à mão"));
+  }
+  const foot = el("div", { class: "dl-foot" });
+  const sId = statusDe(it);
+  if (ia) foot.append(el("div", { class: "linha" }, el("strong", null, "A IA está aplicando o ajuste pedido. Você pode fechar este card; ele atualiza sozinho.")));
+  else {
+    const linha1 = el("div", { class: "linha" });
+    if (sId === "ajustado") {
+      linha1.append(el("button", { class: "btn small", type: "button", onclick: () => mudarStatus(it.id, "aprovado", "Ajuste aprovado") }, "Aprovar ajuste"));
+      if (Array.isArray(it.versoes) && it.versoes.length) linha1.append(el("button", { class: "btn small ghost", type: "button", onclick: () => restaurarVersao(it.id) }, "Voltar à versão anterior"));
+    } else if (sId === "gerado") linha1.append(el("button", { class: "btn small", type: "button", onclick: () => mudarStatus(it.id, "aprovado", "") }, "Aprovar"));
+    else if (sId === "aprovado") {
+      const lk = el("input", { type: "url", placeholder: "Link do post publicado (opcional)", "aria-label": "Link do post" });
+      linha1.append(lk, el("button", { class: "btn small", type: "button", onclick: () => mudarStatus(it.id, "postado", lk.value, "") }, "Marcar como publicado"));
+    } else if (sId === "ajuste") linha1.append(el("button", { class: "btn small", type: "button", onclick: () => aplicarAjusteIA(it.id) }, "Aplicar ajuste com IA"));
+    if (linha1.childNodes.length) foot.append(linha1);
+    if (sId !== "postado" && !cardEditando) {
+      const mot = el("select", { "aria-label": "Tipo de solicitação" }); mot.append(el("option", { value: "" }, "Tipo de ajuste…")); MOTIVOS.forEach(m => mot.append(el("option", { value: m }, m)));
+      const ped = el("input", { type: "text", placeholder: "O que a IA deve ajustar? Ex.: deixar o gancho mais curto", "aria-label": "Descrição do ajuste" });
+      ped.addEventListener("keydown", (e) => { if (e.key === "Enter") enviar(); });
+      const enviar = () => mudarStatus(it.id, "ajuste", ped.value, mot.value);
+      foot.append(el("div", { class: "linha" }, mot, ped, el("button", { class: "btn small", type: "button", onclick: enviar }, "Pedir ajuste")));
+    }
+  }
+  const stl = el("div", { id: "dlg-st", role: "status", "aria-live": "polite" }); stl.textContent = msgAntes[0]; stl.className = msgAntes[1];
+  if (ia && !stl.textContent) { stl.textContent = "IA reescrevendo as partes pedidas…"; stl.className = "ia"; }
+  foot.append(stl);
+  box.replaceChildren(top, acts, body, foot);
+}
+async function salvarEdicaoCard(novo) {
+  const it = state.items.find(x => x.id === cardAberto); if (!it) return;
+  if (novo !== it.texto) {
+    it.versoes = (Array.isArray(it.versoes) ? it.versoes : []).concat({ em: new Date().toISOString(), texto: it.texto, titulo: it.titulo }).slice(-5);
+    it.texto = novo; it.titulo = tituloDoDoc(novo, it.tema);
+    if (statusDe(it) === "ajuste") registrarStatus(it, "ajustado", "Ajuste feito à mão e salvo");
+    tocar(it); publicar([it], []);
+    try { await state.store.salvar(it); } catch (e) { cardEditando = false; renderCard(true); cardMsg("Não foi possível salvar a edição.", true); return; }
+    if (state.atualId === it.id) { $("doc").value = it.texto; state.textoSalvo = it.texto; atualizarBotoesDoc(); }
+  }
+  cardEditando = false; renderLista(); renderAprovacao(); renderCard(true); cardMsg("Edição salva.");
+}
 async function copiar(texto, ok) {
   try { await navigator.clipboard.writeText(texto); info(ok); }
   catch (e) { $("doc").focus(); $("doc").select(); info("Seu navegador bloqueou a cópia automática. O texto está selecionado, use Ctrl+C."); }
@@ -1204,7 +1344,12 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 const linkify = (s) => esc(s).replace(/(https?:\/\/[^\s|<]+)/g, '<a href="$1">$1</a>');
 function baixarDoc() {
   const texto = $("doc").value; if (!texto.trim()) return;
-  const titulo = tituloDoDoc(texto, $("tema").value.trim() || "roteiro");
+  const nome = baixarTexto(texto, state.formato, $("tema").value.trim());
+  info("Roteiro baixado: " + nome);
+}
+function baixarTexto(texto, formato, tema) {
+  if (!String(texto || "").trim()) return "";
+  const titulo = tituloDoDoc(texto, tema || "roteiro");
   const corpo = texto.split("\n").map(l => {
     const t = l.trim();
     if (/^=+$/.test(t)) return "";
@@ -1221,11 +1366,11 @@ function baixarDoc() {
     '</style></head><body>' + corpo + '</body></html>';
   const blob = new Blob(["﻿", html], { type: "application/msword" });
   const mf = texto.match(/DOC:\s*Roteiro\s*-\s*([^-\n]+?)\s*-/i);
-  const nomeArq = ("Roteiro - " + (mf ? mf[1] : nomeFormato(state.formato)) + " - " + titulo).replace(/[\\/:*?"<>|]+/g, "").slice(0, 120) + ".doc";
+  const nomeArq = ("Roteiro - " + (mf ? mf[1] : nomeFormato(formato)) + " - " + titulo).replace(/[\\/:*?"<>|]+/g, "").slice(0, 120) + ".doc";
   const a = el("a", { href: URL.createObjectURL(blob), download: nomeArq });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  info("Roteiro baixado: " + nomeArq);
+  return nomeArq;
 }
 
 /* ---------- Materiais ---------- */
@@ -1606,6 +1751,8 @@ function ligar() {
   $("b-sync").addEventListener("click", entrarESincronizar);
   $("b-gate").addEventListener("click", entrarPelaTela);
   $("b-sair").addEventListener("click", () => encerrarSessao());
+  $("dlg-rot").addEventListener("click", (e) => { if (e.target === $("dlg-rot")) fecharCard(); });
+  $("dlg-rot").addEventListener("close", () => { cardAberto = null; cardEditando = false; });
   window.addEventListener("focus", () => { if (tokenValido() && Date.now() - sync.ultimo > 30000) sincronizarAgora(true); });
   $("b-lote").addEventListener("click", importarLote);
   $("b-exp").addEventListener("click", exportarMats);
