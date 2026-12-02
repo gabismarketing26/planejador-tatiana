@@ -207,7 +207,7 @@ details[open] summary { margin-bottom: 8px; }
   <header>
     <div><div class="marca">@psi_tatianaferreira</div><h1>Planejador da Tatiana</h1></div>
     <p>Roteiros de Reels, carrosséis, cards e stories para o Instagram, na voz da Tatiana, com histórico e biblioteca de materiais.</p>
-    <div class="sync"><span id="sync-status">Histórico só neste navegador</span><button class="btn small" id="b-sync" type="button">Entrar com Google</button></div>
+    <div class="sync"><span id="sync-status">Histórico só neste navegador</span><button class="btn small" id="b-sync" type="button">Entrar com Google</button><button class="btn small ghost" id="b-sair" type="button" hidden>Sair</button></div>
   </header>
 
   <nav class="nav" role="tablist" aria-label="Seções">
@@ -1469,11 +1469,31 @@ function tocar(obj) {
   if (sync.email) { obj.autor = obj.autor || sync.email; obj.alteradoPor = sync.email; }
 }
 const tokenValido = () => !!(drive.token && Date.now() < drive.expira - 60000);
+// Sessão de 15 dias neste navegador (token assinado pelo Worker; não dá acesso ao Google nem ao Drive).
+const KEY_SESSAO = "planejador-tatiana-sessao-v1";
+function carregarSessao() {
+  const s = lsGet(KEY_SESSAO, null);
+  if (s && s.token && Number(s.expira) > Date.now() + 60000) { drive.token = s.token; drive.expira = Number(s.expira); sync.email = s.email || ""; return true; }
+  if (s) localStorage.removeItem(KEY_SESSAO);
+  return false;
+}
+async function abrirSessao() {
+  try {
+    const d = await workerAuth({ action: "sessao" });
+    if (d.sessao) { drive.token = d.sessao; drive.expira = Number(d.expira); sync.email = d.usuario || sync.email; lsSet(KEY_SESSAO, { token: d.sessao, expira: d.expira, email: sync.email }); }
+  } catch (e) { if (e.status === 403) throw e; /* sem sessão longa: segue com o login Google de 1 hora */ }
+}
+function encerrarSessao(msg) {
+  localStorage.removeItem(KEY_SESSAO); drive.token = null; drive.expira = 0;
+  if (window.google?.accounts?.oauth2 && drive.tokenArq) { try { google.accounts.oauth2.revoke(drive.tokenArq, () => {}); } catch (e) {} drive.tokenArq = null; }
+  $("b-sair").hidden = true; $("b-sync").textContent = "Entrar com Google";
+  mostrarEntrada(msg || "Você saiu. Entre de novo com o Google para usar o Planejador.", false);
+}
 function syncStatus(msg, tipo) { $("sync-status").textContent = msg; $("sync-status").className = tipo || ""; }
 async function workerAuth(payload) {
   const res = await fetch(WORKER_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + drive.token }, body: JSON.stringify(payload) });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) { drive.token = null; throw Object.assign(new Error(data.error || "Entre de novo com o Google."), { status: 401 }); }
+  if (res.status === 401) { drive.token = null; localStorage.removeItem(KEY_SESSAO); throw Object.assign(new Error(data.error || "Entre de novo com o Google."), { status: 401 }); }
   if (!res.ok) throw Object.assign(new Error(data.error || ("Erro " + res.status)), { status: res.status });
   return data;
 }
@@ -1516,7 +1536,7 @@ async function sincronizarAgora(silencioso) {
     }
     sync.ultimo = Date.now();
     syncStatus("Sincronizado como " + sync.email.split("@")[0] + " · " + fmtHora(), "ok");
-    $("b-sync").textContent = "Sincronizar agora";
+    $("b-sync").textContent = "Sincronizar agora"; $("b-sair").hidden = false;
     $("hist-hint").textContent = "Histórico compartilhado: aparece aqui o que a Tatiana e a consultoria criarem.";
     renderResumo(); renderLista(); renderMateriais();
     liberarApp();
@@ -1528,7 +1548,7 @@ async function sincronizarAgora(silencioso) {
   } finally { sync.rodando = false; $("b-sync").disabled = false; }
 }
 function mostrarEntrada(msg, erroMsg) {
-  drive.token = msg ? null : drive.token;
+  if (msg) { drive.token = null; if (erroMsg !== false) localStorage.removeItem(KEY_SESSAO); }
   $("gate").hidden = false;
   $("gate-status").textContent = msg || ""; $("gate-status").className = erroMsg === false ? "" : (msg ? "err" : "");
 }
@@ -1536,16 +1556,18 @@ function liberarApp() { $("gate").hidden = true; }
 function entrarPelaTela() {
   if (!GOOGLE_CLIENT_ID) { $("gate-status").textContent = "Login do Google não configurado."; return; }
   $("gate-status").textContent = "Abrindo o login do Google…"; $("gate-status").className = "";
-  pedirToken().then(() => { $("gate-status").textContent = "Verificando acesso…"; return sincronizarAgora(); })
+  pedirToken().then(async () => { $("gate-status").textContent = "Verificando acesso…"; await abrirSessao(); return sincronizarAgora(); })
     .catch(e => {
-      if (e.message === "GOOGLE_NAO_CARREGADO") { carregarGoogle(); mostrarEntrada("Carregando o login do Google; clique de novo em instantes."); }
+      if (e.status === 403) mostrarEntrada("Este e-mail não tem acesso ao Planejador. Entre com uma conta autorizada.");
+      else if (e.message === "GOOGLE_NAO_CARREGADO") { carregarGoogle(); mostrarEntrada("Carregando o login do Google; clique de novo em instantes."); }
       else mostrarEntrada("Login cancelado ou bloqueado. Libere as janelas pop-up deste site e tente de novo.");
     });
 }
 function entrarESincronizar() {
   if (!GOOGLE_CLIENT_ID) { syncStatus("Login do Google não configurado", "err"); return; }
   if (tokenValido()) { sincronizarAgora(); return; }
-  pedirToken().then(() => sincronizarAgora()).catch(e => {
+  pedirToken().then(async () => { await abrirSessao(); return sincronizarAgora(); }).catch(e => {
+    if (e.status === 403) { mostrarEntrada("Este e-mail não tem acesso ao Planejador. Entre com uma conta autorizada."); return; }
     if (e.message === "GOOGLE_NAO_CARREGADO") { carregarGoogle(); syncStatus("Carregando o login do Google; clique de novo em instantes", "err"); }
     else syncStatus("Login cancelado ou bloqueado (libere pop-ups deste site)", "err");
   });
@@ -1583,6 +1605,7 @@ function ligar() {
   $("b-upload").addEventListener("click", enviarParaDrive);
   $("b-sync").addEventListener("click", entrarESincronizar);
   $("b-gate").addEventListener("click", entrarPelaTela);
+  $("b-sair").addEventListener("click", () => encerrarSessao());
   window.addEventListener("focus", () => { if (tokenValido() && Date.now() - sync.ultimo > 30000) sincronizarAgora(true); });
   $("b-lote").addEventListener("click", importarLote);
   $("b-exp").addEventListener("click", exportarMats);
@@ -1606,6 +1629,7 @@ async function iniciar() {
   state.items.forEach(i => { i.atualizadoEm = i.atualizadoEm || i.criadoEm; });
   state.mats.forEach(m => { m.atualizadoEm = m.atualizadoEm || m.criadoEm || new Date(0).toISOString(); });
   renderResumo(); renderLista();
+  if (carregarSessao()) { liberarApp(); syncStatus("Entrando como " + (sync.email.split("@")[0] || "usuário") + "…", ""); sincronizarAgora(true); }
 }
 iniciar();
 </script>
