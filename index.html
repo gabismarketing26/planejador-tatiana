@@ -194,6 +194,14 @@ details[open] summary { margin-bottom: 8px; }
 #dlg-rot .dl-foot .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #dlg-rot .dl-foot select { flex: 0 1 240px; }
 #dlg-rot .dl-foot input { flex: 1 1 260px; }
+#dlg-rot details.conf { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 8px 12px; }
+#dlg-rot details.conf summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+#dlg-rot .conf-itens { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 14px; margin: 10px 0; font-size: 13px; }
+#dlg-rot .conf-itens label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.conf-res { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin-left: 6px; }
+.conf-res.ok { background: #e5f4e4; color: #2E7D4F; }
+.conf-res.mud { background: #f9eeda; color: #8a5a12; }
+.conf-res.fora { background: #fbebeb; color: #9B2C2C; }
 #dlg-st { font-size: 13px; min-height: 18px; color: var(--muted); }
 #dlg-st.err { color: #b3261e; }
 #dlg-st.ia { color: var(--accent); font-weight: 600; }
@@ -886,6 +894,8 @@ function renderAprovacao() {
   const porSt = {}; todos.forEach(i => { const s = statusDe(i); porSt[s] = (porSt[s] || 0) + 1; });
   const tiles = $("apr-tiles"); tiles.replaceChildren();
   STATUS.forEach(s => { const t = el("div", { class: "tile" }, el("div", { class: "lbl" }, s.nome), el("div", { class: "val" }, String(porSt[s.id] || 0))); t.style.setProperty("--c", s.cor); tiles.append(t); });
+  const comArte = todos.filter(i => i.linkArte), conferidas = comArte.filter(i => i.conferencia && CONF_RES[i.conferencia.resultado]), conformes = conferidas.filter(i => i.conferencia.resultado === "conforme");
+  if (comArte.length) { const t = el("div", { class: "tile", title: "Roteiros com arte anexada que já passaram pela conferência" }, el("div", { class: "lbl" }, "Artes conformes ao roteiro"), el("div", { class: "val" }, conformes.length + "/" + conferidas.length), el("div", { class: "small", style: "color:var(--muted);font-size:11px" }, (comArte.length - conferidas.length) + " a conferir")); t.style.setProperty("--c", "#2E7D4F"); tiles.append(t); }
   const q = $("aq").value.trim().toLowerCase(), ff = $("af-formato").value;
   const its = todos.filter(i => (!ff || i.formato === ff) && (!q || ((i.titulo || "") + " " + (i.tema || "")).toLowerCase().includes(q)))
     .sort((a, b) => String(b.atualizadoEm || b.criadoEm).localeCompare(String(a.atualizadoEm || a.criadoEm)));
@@ -917,7 +927,7 @@ function cardAprovacao(i, s) {
   card.append(el("div", { class: "meta" }, "Criado em " + fmtData(i.criadoEm) + (i.postadoEm ? " · publicado em " + fmtData(i.postadoEm) : "")));
   if (ultNota) { const n = el("div", { class: "nota" }, el("b", null, stInfo(ultNota.status).nome + (ultNota.motivo ? " (" + ultNota.motivo + ")" : "") + ": "), ultNota.nota); n.style.setProperty("--c", stInfo(ultNota.status).cor); card.append(n); }
   if (i.linkPost) card.append(el("a", { href: i.linkPost, target: "_blank", rel: "noopener" }, "Ver post no Instagram"));
-  if (i.linkArte) card.append(el("a", { href: i.linkArte, target: "_blank", rel: "noopener" }, "Abrir arte pronta (" + origemArte(i.linkArte) + ")"));
+  if (i.linkArte) { const sl = seloConferencia(i); card.append(el("div", null, el("a", { href: i.linkArte, target: "_blank", rel: "noopener" }, "Abrir arte pronta (" + origemArte(i.linkArte) + ")"), sl || el("span", { class: "small", style: "margin-left:6px;color:var(--muted)" }, "· conferência pendente"))); }
   if (s.id === "ajuste") {
     if (ajustando.has(i.id)) card.append(el("div", { class: "nota ia" }, "IA aplicando o ajuste…"));
     else card.append(el("div", { class: "nota" }, el("b", null, "Ajuste pendente: "), i.ajusteErro || "a IA ainda não aplicou este ajuste."),
@@ -970,7 +980,7 @@ async function avaliarAprendizado(it, status, motivo, nota) {
   const existentes = regrasVis().filter(r => r.ativo !== false).map(r => r.id + " | " + r.texto).join("\n") || "(nenhuma)";
   const prompt = [
     "Você ajuda a manter a qualidade dos roteiros de Instagram da psicanalista Tatiana Ferreira (@psi_tatianaferreira).",
-    "A equipe registrou um pedido de " + (status === "ajuste" ? "AJUSTE" : "REPROVAÇÃO") + " em um roteiro. Decida se ele deve valer também para os PRÓXIMOS conteúdos ou só para este.",
+    (status === "conferencia" ? "A equipe comparou o roteiro com a arte final publicada e registrou o que mudou. Decida se essa diferença indica algo que os PRÓXIMOS roteiros devem prever (ex.: um CTA ou um padrão de capa que sempre muda na arte) ou se foi só deste conteúdo." : "A equipe registrou um pedido de " + (status === "ajuste" ? "AJUSTE" : "REPROVAÇÃO") + " em um roteiro. Decida se ele deve valer também para os PRÓXIMOS conteúdos ou só para este."),
     "É GERAL quando fala de estilo que se repete: tom de voz, jeito de abrir ou de fazer o gancho e a capa, tamanho do texto, chamada para ação, vocabulário, identidade visual, temas ou abordagens a evitar.",
     "É ESPECÍFICO quando corrige algo só deste conteúdo: um dado, uma frase pontual, um detalhe do tema, um erro de digitação.",
     "Se for geral, escreva a regra como uma instrução curta e afirmativa para quem escreve os próximos roteiros (até 25 palavras), sem citar este roteiro.",
@@ -986,12 +996,12 @@ async function avaliarAprendizado(it, status, motivo, nota) {
   let r = null;
   try { r = lerJson(await streamRoteiro(prompt)); } catch (e) { r = null; }
   if (!r) r = { geral: MOTIVOS_GERAIS.includes(motivo), regra: nota, formato: "todos", repete: "", porque: "Avaliação automática indisponível; sugestão feita pelo tipo de solicitação." };
-  if (!r.geral) { aprStatusApz(it, "Pedido registrado. Avaliação: vale só para este roteiro" + (r.porque ? " (" + r.porque + ")" : "") + "."); return; }
+  if (!r.geral) { aprStatusApz(it, (status === "conferencia" ? "Conferência salva" : "Pedido registrado") + ". Avaliação: vale só para este roteiro" + (r.porque ? " (" + r.porque + ")" : "") + "."); return; }
   const fmt = ["todos", "reels", "carrossel", "card", "story"].includes(r.formato) ? r.formato : "todos";
   const repete = regrasVis().find(x => x.id === r.repete);
   const sg = { id: "g" + proxId(), pendente: true, ativo: false, texto: String(r.regra || nota).slice(0, 300), formato: fmt, motivo, nota, porque: r.porque || "", repete: repete ? repete.id : "", origemId: it.id, origemTitulo: it.titulo || it.tema, criadoEm: new Date().toISOString(), ocorrencias: 1 };
   tocar(sg); state.regras.push(sg); salvarRegras([sg]); renderAprendizados();
-  aprStatusApz(it, "Pedido registrado e avaliado: pode valer para os próximos conteúdos. Revise a sugestão em Aprendizados, abaixo.");
+  aprStatusApz(it, (status === "conferencia" ? "Conferência salva e avaliada" : "Pedido registrado e avaliado") + ": pode valer para os próximos conteúdos. Revise a sugestão em Aprendizados, abaixo.");
 }
 function aceitarSugestao(id, textoEditado) {
   const sg = state.regras.find(x => x.id === id); if (!sg) return;
@@ -1306,6 +1316,7 @@ function renderCard(forcar) {
       if (cardTrocandoArte) linhaArte.append(el("button", { class: "btn small ghost", type: "button", onclick: () => { cardTrocandoArte = false; renderCard(true); } }, "Cancelar"));
     }
     foot.append(linhaArte);
+    if (it.linkArte && !cardTrocandoArte) foot.append(blocoConferencia(it));
   }
   if (ia) foot.append(el("div", { class: "linha" }, el("strong", null, "A IA está aplicando o ajuste pedido. Você pode fechar este card; ele atualiza sozinho.")));
   else {
@@ -1333,6 +1344,66 @@ function renderCard(forcar) {
   box.replaceChildren(top, acts, body, foot);
 }
 let cardTrocandoArte = false;
+const CONF_ITENS = [
+  { id: "gancho", nome: "Gancho ou capa como proposto" },
+  { id: "mensagem", nome: "Mensagem principal e sequência dos blocos ou slides" },
+  { id: "cta", nome: "Chamada para ação (CTA)" },
+  { id: "visual", nome: "Identidade visual (cores, fontes, padrão de capas)" },
+  { id: "legenda", nome: "Legenda e hashtags" }
+];
+const CONF_RES = { conforme: ["Conforme", "ok"], mudancas: ["Conforme com mudanças", "mud"], fora: ["Fora do roteiro", "fora"] };
+function seloConferencia(i) {
+  const c = i.conferencia; if (!c || !CONF_RES[c.resultado]) return null;
+  return el("span", { class: "conf-res " + CONF_RES[c.resultado][1], title: "Conferência roteiro x arte" + (c.nota ? ": " + c.nota : "") }, CONF_RES[c.resultado][0]);
+}
+function blocoConferencia(it) {
+  const c = it.conferencia || null;
+  const det = el("details", { class: "conf" });
+  if (!c) det.open = true;
+  const sum = el("summary", null, "Conferência roteiro x arte");
+  const selo = seloConferencia(it); if (selo) sum.append(selo);
+  if (c) sum.append(el("span", { class: "small", style: "font-weight:400;color:var(--muted);margin-left:8px" }, fmtData(c.em) + (c.por ? " · " + c.por.split("@")[0] : "")));
+  det.append(sum, el("div", { class: "small", style: "color:var(--muted);margin-top:6px" }, "Abra a arte e marque o que está na peça final como proposto no roteiro."));
+  const box = el("div", { class: "conf-itens" }), checks = {};
+  CONF_ITENS.forEach(x => {
+    const cb = el("input", { type: "checkbox" }); cb.checked = !!(c && c.itens && c.itens[x.id]); checks[x.id] = cb;
+    cb.addEventListener("change", sugerir);
+    box.append(el("label", null, cb, x.nome));
+  });
+  const res = el("select", { "aria-label": "Resultado da conferência" });
+  res.append(el("option", { value: "" }, "Resultado…"));
+  Object.entries(CONF_RES).forEach(([k, v]) => res.append(el("option", { value: k }, v[0])));
+  res.value = c ? c.resultado : "";
+  let mexeuRes = !!c;
+  res.addEventListener("change", () => { mexeuRes = true; });
+  function sugerir() {
+    if (mexeuRes) return;
+    const n = CONF_ITENS.filter(x => checks[x.id].checked).length;
+    res.value = n === CONF_ITENS.length ? "conforme" : n >= 3 ? "mudancas" : n ? "fora" : "";
+  }
+  const nota = el("input", { type: "text", placeholder: "O que mudou na arte e por quê (obrigatório se não estiver conforme)", "aria-label": "Observação da conferência" });
+  if (c && c.nota) nota.value = c.nota;
+  const salvar = () => salvarConferencia(it.id, Object.fromEntries(CONF_ITENS.map(x => [x.id, checks[x.id].checked])), res.value, nota.value);
+  nota.addEventListener("keydown", (e) => { if (e.key === "Enter") salvar(); });
+  det.append(box, el("div", { class: "linha" }, res, nota, el("button", { class: "btn small", type: "button", onclick: salvar }, c ? "Atualizar conferência" : "Salvar conferência")));
+  return det;
+}
+async function salvarConferencia(id, itens, resultado, nota) {
+  const it = state.items.find(x => x.id === id); if (!it) return;
+  nota = String(nota || "").trim();
+  if (!CONF_RES[resultado]) { cardMsg("Escolha o resultado da conferência.", true); return; }
+  if (resultado !== "conforme" && !nota) { cardMsg("Descreva o que mudou na arte em relação ao roteiro.", true); return; }
+  const antes = it.conferencia || {};
+  it.conferencia = { itens, resultado, nota, em: new Date().toISOString(), por: sync.email || "" };
+  tocar(it); publicar([it], []);
+  try { await state.store.salvar(it); } catch (e) { cardMsg("Não foi possível salvar a conferência.", true); return; }
+  renderLista(); renderAprovacao(); renderCard(true);
+  cardMsg("Conferência salva: " + CONF_RES[resultado][0] + ".");
+  if (resultado !== "conforme" && (nota !== antes.nota || resultado !== antes.resultado)) {
+    const faltou = CONF_ITENS.filter(x => !itens[x.id]).map(x => x.nome).join("; ");
+    avaliarAprendizado(it, "conferencia", "Diferença entre roteiro e arte final" + (faltou ? " (" + faltou + ")" : ""), nota);
+  }
+}
 function origemArte(u) {
   try { const h = new URL(u).hostname.replace(/^www\./, ""); if (/canva\.(com|link)$/.test(h)) return "Canva"; if (/(drive|docs)\.google\.com$/.test(h)) return "Drive"; return h; } catch (e) { return "link"; }
 }
