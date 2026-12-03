@@ -202,6 +202,13 @@ details[open] summary { margin-bottom: 8px; }
 .conf-res.ok { background: #e5f4e4; color: #2E7D4F; }
 .conf-res.mud { background: #f9eeda; color: #8a5a12; }
 .conf-res.fora { background: #fbebeb; color: #9B2C2C; }
+/* Modo só visualização (acesso temporário) */
+.aviso-leitura { display: none; background: #e7f1fb; color: #1C5276; border: 1px solid #c9dcef; border-radius: 10px; padding: 8px 14px; font-size: 13px; margin: 0 0 14px; }
+.leitura .aviso-leitura { display: block; }
+.leitura section[aria-labelledby="h-criar"], .leitura section[aria-labelledby="h-apz"], .leitura section[aria-labelledby="h-addmat"] { display: none !important; }
+.leitura .main { grid-template-columns: 1fr !important; }
+.leitura #lista button.icon, .leitura #biblioteca button.icon, .leitura button.icon { display: none !important; }
+.leitura #kanban .card select, .leitura #kanban .card input, .leitura #kanban .card .btn, .leitura #kanban .card .acoes { display: none !important; }
 #dlg-st { font-size: 13px; min-height: 18px; color: var(--muted); }
 #dlg-st.err { color: #b3261e; }
 #dlg-st.ia { color: var(--accent); font-weight: 600; }
@@ -239,6 +246,7 @@ details[open] summary { margin-bottom: 8px; }
     <div class="sync"><span id="sync-status">Histórico só neste navegador</span><button class="btn small" id="b-sync" type="button">Entrar com Google</button><button class="btn small ghost" id="b-sair" type="button" hidden>Sair</button></div>
   </header>
 
+  <div class="aviso-leitura" id="aviso-leitura" role="note">Acesso só de visualização: você pode abrir, copiar e baixar os roteiros, mas não criar nem alterar.</div>
   <nav class="nav" role="tablist" aria-label="Seções">
     <button role="tab" id="nav-rot" aria-selected="true" type="button">Roteiros</button>
     <button role="tab" id="nav-apr" aria-selected="false" type="button">Aprovação de conteúdo</button>
@@ -1296,10 +1304,15 @@ function renderCard(forcar) {
       el("button", { class: "btn small ghost", type: "button", onclick: () => { cardEditando = false; renderCard(true); } }, "Cancelar"));
   } else {
     body.append(el("pre", { class: "doc-view" }, texto));
-    if (!ia) acts.append(el("button", { class: "btn small ghost", type: "button", onclick: () => { cardEditando = true; renderCard(true); } }, "Editar à mão"));
+    if (!ia && !sync.leitura) acts.append(el("button", { class: "btn small ghost", type: "button", onclick: () => { cardEditando = true; renderCard(true); } }, "Editar à mão"));
   }
   const foot = el("div", { class: "dl-foot" });
   const sId = statusDe(it);
+  if (sync.leitura) {
+    if (it.linkArte) { const ln = el("div", { class: "linha" }, el("strong", { style: "font-size:13px" }, "Arte pronta:"), el("a", { href: it.linkArte, target: "_blank", rel: "noopener" }, origemArte(it.linkArte))); const sl = seloConferencia(it); if (sl) ln.append(sl); foot.append(ln); }
+    const st0 = el("div", { id: "dlg-st", role: "status", "aria-live": "polite" }); foot.append(st0);
+    box.replaceChildren(top, acts, body, foot); return;
+  }
   if (!cardEditando) {
     const linhaArte = el("div", { class: "linha" }, el("strong", { style: "font-size:13px" }, "Arte pronta:"));
     if (it.linkArte && !cardTrocandoArte) {
@@ -1729,18 +1742,25 @@ const tokenValido = () => !!(drive.token && Date.now() < drive.expira - 60000);
 const KEY_SESSAO = "planejador-tatiana-sessao-v1";
 function carregarSessao() {
   const s = lsGet(KEY_SESSAO, null);
-  if (s && s.token && Number(s.expira) > Date.now() + 60000) { drive.token = s.token; drive.expira = Number(s.expira); sync.email = s.email || ""; return true; }
+  if (s && s.token && Number(s.expira) > Date.now() + 60000) { drive.token = s.token; drive.expira = Number(s.expira); sync.email = s.email || ""; if (s.papel === "leitura") { sync.leitura = true; document.body.classList.add("leitura"); } return true; }
   if (s) localStorage.removeItem(KEY_SESSAO);
   return false;
 }
 async function abrirSessao() {
   try {
     const d = await workerAuth({ action: "sessao" });
-    if (d.sessao) { drive.token = d.sessao; drive.expira = Number(d.expira); sync.email = d.usuario || sync.email; lsSet(KEY_SESSAO, { token: d.sessao, expira: d.expira, email: sync.email }); }
+    if (d.sessao) { drive.token = d.sessao; drive.expira = Number(d.expira); sync.email = d.usuario || sync.email; lsSet(KEY_SESSAO, { token: d.sessao, expira: d.expira, email: sync.email, papel: d.papel || "total" }); }
   } catch (e) { if (e.status === 403) throw e; /* sem sessão longa: segue com o login Google de 1 hora */ }
 }
+function aplicarPapel(papel) {
+  sync.leitura = papel === "leitura";
+  document.body.classList.toggle("leitura", sync.leitura);
+  const s = lsGet(KEY_SESSAO, null);
+  if (s && s.papel !== papel) { s.papel = papel; lsSet(KEY_SESSAO, s); }
+  if (sync.leitura) { sync.ate = s && s.expira ? Number(s.expira) : (drive.expira || 0); $("aviso-leitura").textContent = "Acesso só de visualização" + (sync.ate ? " até " + fmtData(new Date(sync.ate).toISOString()) : "") + ": você pode abrir, copiar e baixar os roteiros, mas não criar nem alterar."; }
+}
 function encerrarSessao(msg) {
-  localStorage.removeItem(KEY_SESSAO); drive.token = null; drive.expira = 0;
+  localStorage.removeItem(KEY_SESSAO); drive.token = null; drive.expira = 0; sync.leitura = false; document.body.classList.remove("leitura");
   if (window.google?.accounts?.oauth2 && drive.tokenArq) { try { google.accounts.oauth2.revoke(drive.tokenArq, () => {}); } catch (e) {} drive.tokenArq = null; }
   $("b-sair").hidden = true; $("b-sync").textContent = "Entrar com Google";
   mostrarEntrada(msg || "Você saiu. Entre de novo com o Google para usar o Planejador.", false);
@@ -1755,6 +1775,7 @@ async function workerAuth(payload) {
 }
 // Envia alterações na hora, se houver login; se não, elas sobem na próxima sincronização.
 function publicar(roteiros, materiais, regras = []) {
+  if (sync.leitura) return;
   if (!tokenValido() || (!roteiros.length && !materiais.length && !regras.length)) return;
   workerAuth({ action: "sync_put", roteiros, materiais, regras })
     .then(() => syncStatus("Sincronizado como " + sync.email.split("@")[0] + " · " + fmtHora(), "ok"))
@@ -1782,6 +1803,16 @@ async function sincronizarAgora(silencioso) {
     syncStatus("Sincronizando…", "");
     const d = await workerAuth({ action: "sync_get" });
     sync.email = d.usuario || sync.email;
+    aplicarPapel(d.papel);
+    if (sync.leitura) {
+      state.items = (d.roteiros || []).filter(x => !x.apagado); state.mats = (d.materiais || []).filter(x => !x.apagado); state.regras = d.regras || [];
+      sync.ultimo = Date.now();
+      syncStatus("Visualizando como " + sync.email.split("@")[0] + (sync.ate ? " · acesso até " + fmtData(new Date(sync.ate).toISOString()) : "") + " · " + fmtHora(), "ok");
+      $("b-sync").textContent = "Atualizar"; $("b-sair").hidden = false;
+      $("hist-hint").textContent = "Histórico compartilhado da Tatiana (somente visualização).";
+      renderResumo(); renderLista(); renderMateriais(); renderAprovacao(); liberarApp();
+      return;
+    }
     const r = mesclar(state.items, d.roteiros || []), m = mesclar(state.mats, d.materiais || []), g = mesclar(state.regras, d.regras || []);
     state.items = r.lista; state.mats = m.lista; state.regras = g.lista;
     await state.store.todos(state.items); lsSet(KEY_MAT, state.mats); lsSet(KEY_REGRAS, state.regras);
