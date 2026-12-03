@@ -277,6 +277,9 @@ details[open] summary { margin-bottom: 8px; }
           </div>
           <textarea id="tema" placeholder="Ex.: A ansiedade de tentar controlar o futuro" aria-label="Tema ou referência"></textarea>
           <p class="hint" id="tema-hint">Escreva uma pauta, uma frase ou uma dúvida de paciente (sem dados que identifiquem a pessoa).</p>
+          <label class="sub" for="ref-links" style="display:block;margin-top:8px;font-size:13px;font-weight:600">Links de referência (opcional)</label>
+          <input id="ref-links" type="text" placeholder="Cole o link do post ou vídeo usado como base (um ou mais, separados por espaço)" aria-describedby="ref-links-hint">
+          <p class="hint" id="ref-links-hint">O link fica registrado no roteiro para consulta e para os ajustes. A ferramenta não abre nem assiste ao link: para o roteiro se basear no relato, cole acima a transcrição ou a legenda do vídeo.</p>
           <div class="row">
             <button class="btn ghost" id="b-sug" type="button">Sugerir 3 temas</button>
             <span class="status" id="sug-status" role="status"></span>
@@ -842,6 +845,14 @@ function mesclarSecoes(original, resposta) {
   }
   return trocadas ? { texto: orig.join("\n---\n"), trocadas } : null;
 }
+function blocoReferenciaAjuste(it, pedido) {
+  const links = [...new Set([...(it.referencias || []), ...((String(pedido || "").match(RX_URL)) || [])])];
+  const base = it.modo === "ref" ? textoSemLinks(it.tema) : "";
+  let b = "";
+  if (base) b += "\n\nREFERÊNCIA ORIGINAL USADA NESTE ROTEIRO (texto colado pela equipe; aprofunde-se nele se o pedido pedir mais fidelidade ao relato, sem copiar frases):\n" + base.slice(0, 6000);
+  if (links.length) b += "\n\nLINKS DE REFERÊNCIA: " + links.join(" ") + "\nVocê não tem acesso ao conteúdo desses links; não invente o que dizem. Mantenha a seção \"🔗 REFERÊNCIAS USADAS\" no documento.";
+  return b;
+}
 async function aplicarAjusteIA(id, motivo, pedido) {
   const it = state.items.find(x => x.id === id); if (!it || ajustando.has(id)) return;
   if (!motivo || !pedido) { const h = [...(it.historicoStatus || [])].reverse().find(x => x.status === "ajuste" && x.nota); motivo = motivo || h?.motivo || "Outro"; pedido = pedido || h?.nota || ""; }
@@ -855,6 +866,7 @@ async function aplicarAjusteIA(id, motivo, pedido) {
     "\n\nTAREFA: a equipe pediu um AJUSTE no roteiro abaixo. O roteiro é dividido em seções separadas por linhas \"---\"; cada seção começa pela sua linha de título (ex.: \"📝 2. ROTEIRO CENA A CENA...\")." +
     "\nDevolva SOMENTE as seções que precisam mudar para atender ao pedido, cada uma começando pela linha de título EXATAMENTE como está no roteiro, com o conteúdo completo e já ajustado da seção. Separe as seções por uma linha \"---\"." +
     "\nNão devolva seções que não mudam. Mantenha links e IDs de materiais. Se o pedido afetar o título do documento, devolva também a seção que começa por \"DOC:\". Nada de comentários antes ou depois." +
+    blocoReferenciaAjuste(it, pedido) +
     "\n\nPEDIDO DE AJUSTE\nTipo de solicitação: " + motivo + "\nDescrição: " + pedido +
     "\n\nROTEIRO ATUAL:\n" + String(it.texto || "");
   let resposta = "", falha = "", texto = "", trocadas = 0;
@@ -879,6 +891,8 @@ async function aplicarAjusteIA(id, motivo, pedido) {
   }
   delete atual.ajusteErro;
   atual.versoes = (Array.isArray(atual.versoes) ? atual.versoes : []).concat({ em: new Date().toISOString(), texto: atual.texto, titulo: atual.titulo }).slice(-5);
+  const novosLinks = [...new Set([...(atual.referencias || []), ...((pedido.match(RX_URL)) || []).map(u => u.replace(/[.,;:!?]+$/, ""))])];
+  if (novosLinks.length) { atual.referencias = novosLinks; texto = comSecaoReferencias(texto, novosLinks); }
   atual.texto = texto; atual.titulo = tituloDoDoc(texto, atual.tema);
   registrarStatus(atual, "ajustado", "Ajuste aplicado pela IA: " + pedido.slice(0, 140));
   tocar(atual); publicar([atual], []);
@@ -1079,7 +1093,7 @@ function renderModo() {
   const ref = state.modo === "ref";
   $("m-tema").setAttribute("aria-pressed", String(!ref)); $("m-ref").setAttribute("aria-pressed", String(ref));
   $("tema").placeholder = ref ? "Cole aqui o texto do post de referência" : "Ex.: A ansiedade de tentar controlar o futuro";
-  $("tema-hint").textContent = ref ? "Cole o texto do post. Links não são abertos aqui. O roteiro reescreve a ideia na voz da Tatiana, sem copiar o original." : "Escreva uma pauta, uma frase ou uma dúvida de paciente (sem dados que identifiquem a pessoa).";
+  $("tema-hint").textContent = ref ? "Cole a transcrição do vídeo, a legenda ou o texto do post. A ferramenta não abre links: o roteiro se baseia só no texto colado aqui e reescreve a ideia na voz da Tatiana, sem copiar o original." : "Escreva uma pauta, uma frase ou uma dúvida de paciente (sem dados que identifiquem a pessoa).";
 }
 function atualizarBotoesDoc() {
   const v = $("doc").value, tem = v.trim().length > 0;
@@ -1097,11 +1111,30 @@ function catalogoTexto() {
   return matsVis().slice(0, 150).map(m => "M" + m.id + " | " + m.tipo + " | " + m.categoria + " | " + m.descricao + " | " + m.link).join("\n");
 }
 function usarMateriais() { return $("usar-mat").checked && matsVis().length > 0; }
+const RX_URL = /https?:\/\/[^\s<>"')\]]+/gi;
+function linksDeReferencia() {
+  const todos = (($("tema").value || "") + " " + ($("ref-links").value || "")).match(RX_URL) || [];
+  return [...new Set(todos.map(u => u.replace(/[.,;:!?]+$/, "")))].slice(0, 10);
+}
+const textoSemLinks = (t) => String(t || "").replace(RX_URL, "").replace(/\s+/g, " ").trim();
+// Garante a seção de referências no documento, sem depender da IA.
+function comSecaoReferencias(texto, links) {
+  if (!links || !links.length) return texto;
+  const faltam = links.filter(u => !String(texto).includes(u));
+  if (!faltam.length) return texto;
+  const mh = String(texto).match(/^.*REFERÊNCIAS USADAS.*$/im);
+  if (mh) { const pos = mh.index + mh[0].length; return texto.slice(0, pos) + "\n" + faltam.map(u => "- " + u).join("\n") + texto.slice(pos); }
+  const secao = "🔗 REFERÊNCIAS USADAS (base deste roteiro, para consulta e ajustes)\n" + links.map(u => "- " + u).join("\n");
+  const t = String(texto).replace(/\s+$/, "");
+  const fim = t.match(/\n=+\s*$/);
+  return fim ? t.slice(0, fim.index) + "\n\n---\n\n" + secao + "\n" + fim[0].replace(/^\n/, "") : t + "\n\n---\n\n" + secao;
+}
 function montarPrompt() {
   const cta = CTAS.find(c => c.id === state.cta), t = $("tema").value.trim();
   const entrada = state.modo === "ref"
     ? "TEXTO DE REFERÊNCIA (de outro perfil). Reescreva a ideia com a voz da Tatiana, sem copiar frases do original:\n" + t
     : "TEMA: " + t;
+  const links = linksDeReferencia();
   const comMat = usarMateriais();
   const modelo = MODELOS[state.formato].replace("{{MATERIAIS}}", comMat ? "\n" + SECAO_MATERIAIS : "");
   let p = BASE +
@@ -1113,6 +1146,7 @@ function montarPrompt() {
   }
   const regras = regrasParaGerar(state.formato);
   if (regras.length) p += "\n\nAPRENDIZADOS DE AJUSTES ANTERIORES (regras aprovadas pela Tatiana e pela consultoria a partir de pedidos de ajuste; siga todas neste roteiro, sem contrariar ética, sigilo e as regras de base):\n- " + regras.map(r => r.texto).join("\n- ");
+  if (links.length) p += "\n\nLINKS DE REFERÊNCIA INFORMADOS PELA EQUIPE: " + links.join(" ") + "\nVocê NÃO tem acesso ao conteúdo desses links (não foram abertos nem transcritos). Não invente o que o vídeo ou post diz: baseie-se só no texto acima. Os links serão anexados ao documento automaticamente; não precisa repeti-los.";
   p += "\n\nMODELO DO DOCUMENTO (siga a estrutura, troque as instruções entre parênteses pelo conteúdo real e dê um nome curto ao tema no título):\n" + modelo;
   return p;
 }
@@ -1145,7 +1179,14 @@ async function streamRoteiro(prompt, signal, onChunk) {
 
 async function gerar() {
   const tema = $("tema").value.trim();
-  if (tema.length < 5) { erro("Escreva um tema ou cole uma referência antes de gerar."); return; }
+  if (tema.length < 5 && !linksDeReferencia().length) { erro("Escreva um tema ou cole uma referência antes de gerar."); return; }
+  const linksRef = linksDeReferencia();
+  if (linksRef.length && textoSemLinks(tema).length < 60 && state.avisoLinks !== tema + "|" + $("ref-links").value) {
+    state.avisoLinks = tema + "|" + $("ref-links").value;
+    erro("A ferramenta não abre nem assiste ao link. Para o roteiro mergulhar no relato do vídeo, cole a transcrição ou a legenda no campo do tema" + (textoSemLinks(tema).length >= 5 ? ". Se quiser seguir só com o que está escrito, clique em Gerar de novo." : ", junto com o link."));
+    return;
+  }
+  if (textoSemLinks(tema).length < 5) { erro("Escreva pelo menos um tema junto com o link."); return; }
 
   state.gerando = true;
   state.ctrl = new AbortController();
@@ -1162,7 +1203,10 @@ async function gerar() {
     $("doc").value = texto;
     if (!texto.trim()) erro("A resposta veio vazia. Tente novamente.");
     else if (incompleto) erro("O roteiro parou antes do fim, mesmo após novas tentativas (o serviço do Gemini pode estar sobrecarregado ou sem cota no momento). O trecho gerado ficou acima e não foi salvo. Tente gerar de novo em alguns minutos.");
-    else { await salvarNovo(texto, tema); info("Roteiro pronto e salvo no histórico."); }
+    else {
+      texto = comSecaoReferencias(texto, linksRef); $("doc").value = texto;
+      await salvarNovo(texto, tema, linksRef); info("Roteiro pronto e salvo no histórico." + (linksRef.length ? " Os links de referência foram registrados no documento." : ""));
+    }
   } catch (e) {
     if (state.ctrl.signal.aborted || e?.name === "AbortError") info("Geração interrompida.");
     else if (e?.message === "WORKER_NAO_CONFIGURADO") erro("Configure a URL do seu Cloudflare Worker no código antes de gerar.");
@@ -1176,8 +1220,9 @@ async function gerar() {
   }
 }
 
-async function salvarNovo(texto, tema) {
+async function salvarNovo(texto, tema, links = []) {
   const it = { id: String(Date.now()), criadoEm: new Date().toISOString(), tema, modo: state.modo, formato: state.formato, cta: state.cta, titulo: tituloDoDoc(texto, tema), texto, favorito: false, regrasAplicadas: regrasParaGerar(state.formato).map(r => r.id) };
+  if (links.length) it.referencias = links;
   tocar(it); state.items.push(it); state.atualId = it.id; state.textoSalvo = texto;
   publicar([it], []);
   try { await state.store.salvar(it); } catch (e) { erro("O roteiro foi gerado, mas não foi salvo no histórico."); }
