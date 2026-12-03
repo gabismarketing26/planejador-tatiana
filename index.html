@@ -331,7 +331,7 @@ details[open] summary { margin-bottom: 8px; }
     <section class="tiles st" id="apr-tiles" aria-label="Roteiros por status"></section>
     <section class="panel" aria-labelledby="h-apr">
       <h2 id="h-apr">Fluxo de aprovação</h2>
-      <p class="hint">Cada roteiro começa em "Aguardando aprovação". Para pedir ajuste ou reprovar, escolha o tipo de solicitação e descreva o motivo: tudo fica no histórico do roteiro e no resumo de motivos abaixo. Clique no título de um roteiro para abri-lo num card, com copiar, baixar e pedir ajuste. Ao pedir um ajuste, a IA reescreve sozinha só as partes necessárias seguindo o pedido e ele vai para "Aprovar ajuste". Confira e clique em "Aprovar ajuste" para levá-lo a "Aprovado" (ou peça um novo ajuste, ou volte à versão anterior). Depois de publicar, marque "Publicado no perfil" e cole o link do post.</p>
+      <p class="hint">Cada roteiro começa em "Aguardando aprovação". Para pedir ajuste ou reprovar, escolha o tipo de solicitação e descreva o motivo: tudo fica no histórico do roteiro e no resumo de motivos abaixo. Clique no título de um roteiro para abri-lo num card, com copiar, baixar, pedir ajuste e anexar o link aberto da arte pronta (Canva ou Drive). Ao pedir um ajuste, a IA reescreve sozinha só as partes necessárias seguindo o pedido e ele vai para "Aprovar ajuste". Confira e clique em "Aprovar ajuste" para levá-lo a "Aprovado" (ou peça um novo ajuste, ou volte à versão anterior). Depois de publicar, marque "Publicado no perfil" e cole o link do post.</p>
       <div class="apr-bar">
         <input type="search" id="aq" placeholder="Buscar roteiro" aria-label="Buscar roteiro no fluxo de aprovação">
         <select id="af-formato" aria-label="Filtrar por formato"><option value="">Todos os formatos</option></select>
@@ -917,6 +917,7 @@ function cardAprovacao(i, s) {
   card.append(el("div", { class: "meta" }, "Criado em " + fmtData(i.criadoEm) + (i.postadoEm ? " · publicado em " + fmtData(i.postadoEm) : "")));
   if (ultNota) { const n = el("div", { class: "nota" }, el("b", null, stInfo(ultNota.status).nome + (ultNota.motivo ? " (" + ultNota.motivo + ")" : "") + ": "), ultNota.nota); n.style.setProperty("--c", stInfo(ultNota.status).cor); card.append(n); }
   if (i.linkPost) card.append(el("a", { href: i.linkPost, target: "_blank", rel: "noopener" }, "Ver post no Instagram"));
+  if (i.linkArte) card.append(el("a", { href: i.linkArte, target: "_blank", rel: "noopener" }, "Abrir arte pronta (" + origemArte(i.linkArte) + ")"));
   if (s.id === "ajuste") {
     if (ajustando.has(i.id)) card.append(el("div", { class: "nota ia" }, "IA aplicando o ajuste…"));
     else card.append(el("div", { class: "nota" }, el("b", null, "Ajuste pendente: "), i.ajusteErro || "a IA ainda não aplicou este ajuste."),
@@ -1250,7 +1251,7 @@ async function copiarTexto(texto) {
 let cardAberto = null, cardEditando = false;
 function abrirCard(id) {
   if (!state.items.some(x => x.id === id)) return;
-  cardAberto = id; cardEditando = false; renderCard(true);
+  cardAberto = id; cardEditando = false; cardTrocandoArte = false; renderCard(true);
   const d = $("dlg-rot"); if (!d.open) d.showModal();
 }
 function fecharCard() { const d = $("dlg-rot"); if (d.open) d.close(); }
@@ -1277,6 +1278,7 @@ function renderCard(forcar) {
   if (tele) acts.append(el("button", { class: "btn small ghost", type: "button", onclick: async () => cardMsg(await copiarTexto(tele) ? "Texto do teleprompter copiado." : "Não foi possível copiar.") }, "Copiar teleprompter"));
   if (canva) acts.append(el("button", { class: "btn small ghost", type: "button", onclick: async () => cardMsg(await copiarTexto(canva) ? "Prompt do Canva copiado. Cole no Canva IA." : "Não foi possível copiar.") }, "Copiar prompt do Canva"));
   if (it.linkPost) acts.append(el("a", { class: "btn small ghost", href: it.linkPost, target: "_blank", rel: "noopener" }, "Ver post"));
+  if (it.linkArte) acts.append(el("a", { class: "btn small ghost", href: it.linkArte, target: "_blank", rel: "noopener" }, "Abrir arte (" + origemArte(it.linkArte) + ")"));
   const body = el("div", { class: "dl-body" });
   if (cardEditando) {
     const ta = el("textarea", { class: "doc-edit", "aria-label": "Texto do roteiro" }); ta.value = texto; body.append(ta);
@@ -1288,6 +1290,23 @@ function renderCard(forcar) {
   }
   const foot = el("div", { class: "dl-foot" });
   const sId = statusDe(it);
+  if (!cardEditando) {
+    const linhaArte = el("div", { class: "linha" }, el("strong", { style: "font-size:13px" }, "Arte pronta:"));
+    if (it.linkArte && !cardTrocandoArte) {
+      linhaArte.append(el("a", { href: it.linkArte, target: "_blank", rel: "noopener", style: "overflow-wrap:anywhere" }, origemArte(it.linkArte) + " · " + it.linkArte.replace(/^https?:\/\//, "").slice(0, 60) + (it.linkArte.length > 68 ? "…" : "")),
+        el("button", { class: "btn small ghost", type: "button", onclick: async () => cardMsg(await copiarTexto(it.linkArte) ? "Link da arte copiado." : "Não foi possível copiar.") }, "Copiar link"),
+        el("button", { class: "btn small ghost", type: "button", onclick: () => { cardTrocandoArte = true; renderCard(true); } }, "Trocar"),
+        el("button", { class: "btn small ghost", type: "button", onclick: () => salvarLinkArte(it.id, "") }, "Remover"));
+    } else {
+      const inp = el("input", { type: "url", placeholder: "Cole o link aberto do Canva ou do Drive", "aria-label": "Link da arte pronta" });
+      if (it.linkArte) inp.value = it.linkArte;
+      const anexar = () => salvarLinkArte(it.id, inp.value);
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") anexar(); });
+      linhaArte.append(inp, el("button", { class: "btn small", type: "button", onclick: anexar }, "Anexar link"));
+      if (cardTrocandoArte) linhaArte.append(el("button", { class: "btn small ghost", type: "button", onclick: () => { cardTrocandoArte = false; renderCard(true); } }, "Cancelar"));
+    }
+    foot.append(linhaArte);
+  }
   if (ia) foot.append(el("div", { class: "linha" }, el("strong", null, "A IA está aplicando o ajuste pedido. Você pode fechar este card; ele atualiza sozinho.")));
   else {
     const linha1 = el("div", { class: "linha" });
@@ -1312,6 +1331,27 @@ function renderCard(forcar) {
   if (ia && !stl.textContent) { stl.textContent = "IA reescrevendo as partes pedidas…"; stl.className = "ia"; }
   foot.append(stl);
   box.replaceChildren(top, acts, body, foot);
+}
+let cardTrocandoArte = false;
+function origemArte(u) {
+  try { const h = new URL(u).hostname.replace(/^www\./, ""); if (/canva\.(com|link)$/.test(h)) return "Canva"; if (/(drive|docs)\.google\.com$/.test(h)) return "Drive"; return h; } catch (e) { return "link"; }
+}
+async function salvarLinkArte(id, url) {
+  const it = state.items.find(x => x.id === id); if (!it) return;
+  url = String(url || "").trim();
+  if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
+  const linkOk = (u) => { try { return linkValido(u) && !/\s/.test(u) && new URL(u).hostname.includes("."); } catch (e) { return false; } };
+  if (url && !linkOk(url)) { cardMsg("Esse link não parece válido. Copie o link completo do Canva ou do Drive.", true); return; }
+  const antes = it.linkArte || "";
+  if (url === antes) { cardTrocandoArte = false; renderCard(true); return; }
+  if (url) { it.linkArte = url; it.linkArteEm = new Date().toISOString(); } else { delete it.linkArte; delete it.linkArteEm; }
+  tocar(it); publicar([it], []);
+  try { await state.store.salvar(it); } catch (e) { cardMsg("Não foi possível salvar o link.", true); return; }
+  cardTrocandoArte = false; renderLista(); renderAprovacao(); renderCard(true);
+  if (!url) cardMsg("Link da arte removido.");
+  else if (origemArte(url) === "Canva") cardMsg("Link anexado. Confira se no Canva, em Compartilhar, o acesso está em \"Qualquer pessoa com o link\".");
+  else if (origemArte(url) === "Drive") cardMsg("Link anexado. Confira se no Drive o acesso está em \"Qualquer pessoa com o link\".");
+  else cardMsg("Link da arte anexado.");
 }
 async function salvarEdicaoCard(novo) {
   const it = state.items.find(x => x.id === cardAberto); if (!it) return;
@@ -1752,7 +1792,7 @@ function ligar() {
   $("b-gate").addEventListener("click", entrarPelaTela);
   $("b-sair").addEventListener("click", () => encerrarSessao());
   $("dlg-rot").addEventListener("click", (e) => { if (e.target === $("dlg-rot")) fecharCard(); });
-  $("dlg-rot").addEventListener("close", () => { cardAberto = null; cardEditando = false; });
+  $("dlg-rot").addEventListener("close", () => { cardAberto = null; cardEditando = false; cardTrocandoArte = false; });
   window.addEventListener("focus", () => { if (tokenValido() && Date.now() - sync.ultimo > 30000) sincronizarAgora(true); });
   $("b-lote").addEventListener("click", importarLote);
   $("b-exp").addEventListener("click", exportarMats);
