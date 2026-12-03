@@ -204,7 +204,10 @@ details[open] summary { margin-bottom: 8px; }
 .conf-res.fora { background: #fbebeb; color: #9B2C2C; }
 /* Modo só visualização (acesso temporário) */
 .aviso-leitura { display: none; background: #e7f1fb; color: #1C5276; border: 1px solid #c9dcef; border-radius: 10px; padding: 8px 14px; font-size: 13px; margin: 0 0 14px; }
-.leitura .aviso-leitura { display: block; }
+.leitura .aviso-leitura, .sem-biblioteca .aviso-leitura { display: block; }
+.sem-biblioteca section[aria-labelledby="h-addmat"] { display: none !important; }
+.sem-biblioteca #view-mat .main { grid-template-columns: 1fr !important; }
+.sem-biblioteca #mat-lista button.icon { display: none !important; }
 .leitura section[aria-labelledby="h-criar"], .leitura section[aria-labelledby="h-apz"], .leitura section[aria-labelledby="h-addmat"] { display: none !important; }
 .leitura .main { grid-template-columns: 1fr !important; }
 .leitura #lista button.icon, .leitura #biblioteca button.icon, .leitura button.icon { display: none !important; }
@@ -1503,6 +1506,7 @@ function proxId() { return Date.now().toString(36) + Math.random().toString(36).
 function normTipo(t) { const s = String(t || "").trim().toLowerCase(); return TIPOS_MAT.find(x => x.toLowerCase() === s) || TIPOS_MAT.find(x => s && x.toLowerCase().startsWith(s.slice(0, 5))) || "Referência visual"; }
 function linkValido(u) { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:"; } catch (e) { return false; } }
 function addMaterial(tipo, categoria, link, descricao) {
+  if (sync.semBiblioteca || sync.leitura) throw new Error("Seu acesso não permite adicionar materiais à biblioteca.");
   const m = { id: String(proxId()), tipo: normTipo(tipo), categoria: categoria.trim() || "Geral", link: link.trim(), descricao: descricao.trim() || "(sem descrição)", criadoEm: new Date().toISOString() };
   tocar(m); state.mats.push(m); pendentesMat.push(m);
 }
@@ -1661,6 +1665,7 @@ function garantirCaminho(partes, inicio) {
   return tarefa;
 }
 async function enviarArquivo(arquivo, pastaId) {
+  if (sync.semBiblioteca || sync.leitura) throw new Error("Seu acesso não permite subir arquivos na biblioteca.");
   const meta = { name: arquivo.name, parents: [pastaId] };
   const tipo = arquivo.type || "application/octet-stream";
   if (arquivo.size <= 5 * 1024 * 1024) {
@@ -1742,7 +1747,7 @@ const tokenValido = () => !!(drive.token && Date.now() < drive.expira - 60000);
 const KEY_SESSAO = "planejador-tatiana-sessao-v1";
 function carregarSessao() {
   const s = lsGet(KEY_SESSAO, null);
-  if (s && s.token && Number(s.expira) > Date.now() + 60000) { drive.token = s.token; drive.expira = Number(s.expira); sync.email = s.email || ""; if (s.papel === "leitura") { sync.leitura = true; document.body.classList.add("leitura"); } return true; }
+  if (s && s.token && Number(s.expira) > Date.now() + 60000) { drive.token = s.token; drive.expira = Number(s.expira); sync.email = s.email || ""; if (s.papel === "leitura") { sync.leitura = true; document.body.classList.add("leitura"); } if (s.papel === "colaborador") { sync.semBiblioteca = true; document.body.classList.add("sem-biblioteca"); } return true; }
   if (s) localStorage.removeItem(KEY_SESSAO);
   return false;
 }
@@ -1753,14 +1758,16 @@ async function abrirSessao() {
   } catch (e) { if (e.status === 403) throw e; /* sem sessão longa: segue com o login Google de 1 hora */ }
 }
 function aplicarPapel(papel) {
-  sync.leitura = papel === "leitura";
+  sync.leitura = papel === "leitura"; sync.semBiblioteca = papel === "colaborador";
   document.body.classList.toggle("leitura", sync.leitura);
+  document.body.classList.toggle("sem-biblioteca", sync.semBiblioteca);
   const s = lsGet(KEY_SESSAO, null);
   if (s && s.papel !== papel) { s.papel = papel; lsSet(KEY_SESSAO, s); }
+  if (sync.semBiblioteca) { sync.ate = s && s.expira ? Number(s.expira) : (drive.expira || 0); $("aviso-leitura").textContent = "Acesso temporário" + (sync.ate ? " até " + fmtData(new Date(sync.ate).toISOString()) : "") + ": você pode usar todo o Planejador, exceto adicionar ou alterar arquivos na biblioteca de materiais."; }
   if (sync.leitura) { sync.ate = s && s.expira ? Number(s.expira) : (drive.expira || 0); $("aviso-leitura").textContent = "Acesso só de visualização" + (sync.ate ? " até " + fmtData(new Date(sync.ate).toISOString()) : "") + ": você pode abrir, copiar e baixar os roteiros, mas não criar nem alterar."; }
 }
 function encerrarSessao(msg) {
-  localStorage.removeItem(KEY_SESSAO); drive.token = null; drive.expira = 0; sync.leitura = false; document.body.classList.remove("leitura");
+  localStorage.removeItem(KEY_SESSAO); drive.token = null; drive.expira = 0; sync.leitura = false; sync.semBiblioteca = false; document.body.classList.remove("leitura", "sem-biblioteca");
   if (window.google?.accounts?.oauth2 && drive.tokenArq) { try { google.accounts.oauth2.revoke(drive.tokenArq, () => {}); } catch (e) {} drive.tokenArq = null; }
   $("b-sair").hidden = true; $("b-sync").textContent = "Entrar com Google";
   mostrarEntrada(msg || "Você saiu. Entre de novo com o Google para usar o Planejador.", false);
@@ -1776,6 +1783,7 @@ async function workerAuth(payload) {
 // Envia alterações na hora, se houver login; se não, elas sobem na próxima sincronização.
 function publicar(roteiros, materiais, regras = []) {
   if (sync.leitura) return;
+  if (sync.semBiblioteca) materiais = [];
   if (!tokenValido() || (!roteiros.length && !materiais.length && !regras.length)) return;
   workerAuth({ action: "sync_put", roteiros, materiais, regras })
     .then(() => syncStatus("Sincronizado como " + sync.email.split("@")[0] + " · " + fmtHora(), "ok"))
