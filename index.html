@@ -279,6 +279,12 @@ details[open] summary { margin-bottom: 8px; }
           <p class="hint" id="tema-hint">Escreva uma pauta, uma frase ou uma dúvida de paciente (sem dados que identifiquem a pessoa).</p>
           <label class="sub" for="ref-links" style="display:block;margin-top:8px;font-size:13px;font-weight:600">Links de referência (opcional)</label>
           <input id="ref-links" type="text" placeholder="Cole o link do post ou vídeo usado como base (um ou mais, separados por espaço)" aria-describedby="ref-links-hint">
+          <div class="row" style="margin-top:8px">
+            <button class="btn ghost" id="b-transc" type="button">Transcrever vídeo de referência</button>
+            <input id="f-transc" type="file" accept="video/*,audio/*" hidden>
+            <span class="status" id="transc-status" role="status"></span>
+          </div>
+          <p class="hint">Envie o arquivo do vídeo (baixado do post) ou um áudio, até 60 MB. A transcrição entra no campo acima e serve de base para o roteiro e para os ajustes. Use só conteúdo público de referência, nunca gravações de atendimento.</p>
           <p class="hint" id="ref-links-hint">O link fica registrado no roteiro para consulta e para os ajustes. A ferramenta não abre nem assiste ao link: para o roteiro se basear no relato, cole acima a transcrição ou a legenda do vídeo.</p>
           <div class="row">
             <button class="btn ghost" id="b-sug" type="button">Sugerir 3 temas</button>
@@ -1818,6 +1824,27 @@ function encerrarSessao(msg) {
   mostrarEntrada(msg || "Você saiu. Entre de novo com o Google para usar o Planejador.", false);
 }
 function syncStatus(msg, tipo) { $("sync-status").textContent = msg; $("sync-status").className = tipo || ""; }
+async function transcreverArquivo(arq) {
+  const st = (m, e) => { $("transc-status").textContent = m; $("transc-status").className = "status" + (e ? " err" : ""); };
+  if (!arq) return;
+  if (!/^(video|audio)\//.test(arq.type)) { st("Escolha um arquivo de vídeo ou de áudio.", true); return; }
+  if (arq.size > 60 * 1024 * 1024) { st("Arquivo grande demais (máximo de 60 MB). Corte o vídeo ou envie só o áudio.", true); return; }
+  if (!tokenValido()) { st("Entre com o Google para transcrever.", true); return; }
+  $("b-transc").disabled = true;
+  st("Enviando e transcrevendo “" + arq.name + "”… pode levar 1 a 2 minutos.");
+  try {
+    const res = await fetch(WORKER_URL + "?action=transcrever", { method: "POST", headers: { "Content-Type": arq.type, Authorization: "Bearer " + drive.token }, body: arq });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(d.error || ("Erro " + res.status)), { status: res.status });
+    if (state.modo !== "ref") { state.modo = "ref"; renderModo(); }
+    const atual = $("tema").value.trim();
+    $("tema").value = (atual ? atual + "\n\n" : "") + "TRANSCRIÇÃO DO VÍDEO DE REFERÊNCIA (" + arq.name + "):\n" + d.texto;
+    $("tema").dispatchEvent(new Event("input", { bubbles: true }));
+    st("Transcrição pronta e colocada no campo do tema. Revise, cole o link do post em “Links de referência” e gere o roteiro.");
+  } catch (e) {
+    st(e.status === 401 ? "Entre de novo com o Google para transcrever." : e.status === 403 ? (e.message || "Seu acesso não permite transcrever.") : e.status === 429 ? "A cota do Gemini acabou por agora. Tente em alguns minutos." : "Não foi possível transcrever: " + (e.message || "erro de conexão") + ".", true);
+  } finally { $("b-transc").disabled = false; $("f-transc").value = ""; }
+}
 async function workerAuth(payload) {
   const res = await fetch(WORKER_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + drive.token }, body: JSON.stringify(payload) });
   const data = await res.json().catch(() => ({}));
@@ -1928,6 +1955,8 @@ function ligar() {
   ["aq", "af-formato"].forEach(id => $(id).addEventListener("input", renderAprovacao));
   $("m-tema").addEventListener("click", () => { state.modo = "tema"; renderModo(); });
   $("m-ref").addEventListener("click", () => { state.modo = "ref"; renderModo(); });
+  $("b-transc").addEventListener("click", () => $("f-transc").click());
+  $("f-transc").addEventListener("change", () => transcreverArquivo($("f-transc").files[0]));
   $("b-gerar").addEventListener("click", gerar);
   $("b-parar").addEventListener("click", () => { if (state.ctrl) state.ctrl.abort(); });
   $("b-sug").addEventListener("click", sugerir);
