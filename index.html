@@ -202,6 +202,9 @@ details[open] summary { margin-bottom: 8px; }
 .conf-res.ok { background: #e5f4e4; color: #2E7D4F; }
 .conf-res.mud { background: #f9eeda; color: #8a5a12; }
 .conf-res.fora { background: #fbebeb; color: #9B2C2C; }
+#dlg-rot .ling-lista { max-height: 200px; overflow: auto; margin: 8px 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+#dlg-rot .ling-lista li.conferir { color: var(--muted); }
+#dlg-rot .ling-lista .trecho { font-style: italic; color: var(--muted); overflow-wrap: anywhere; }
 /* Modo só visualização (acesso temporário) */
 .aviso-leitura { display: none; background: #e7f1fb; color: #1C5276; border: 1px solid #c9dcef; border-radius: 10px; padding: 8px 14px; font-size: 13px; margin: 0 0 14px; }
 .leitura .aviso-leitura, .sem-biblioteca .aviso-leitura { display: block; }
@@ -665,6 +668,20 @@ const SECAO_MATERIAIS = [
 ""
 ].join("\n");
 
+/* Linguagem: evitar termos e tons típicos de texto gerado por IA e chavões de saúde mental.
+   Base: JustDone ("palavras comuns de IA"), InfoMoney (como evitar conteúdo genérico) e diretrizes da consultoria para psicanálise (dez/2026). */
+const LINGUAGEM = [
+"- LINGUAGEM (obrigatório, vale para fala, telas, legenda e prompt do Canva):",
+"  • Escreva como a Tatiana falaria numa conversa: sóbria, acessível, próxima da experiência real. Nem manual clínico frio, nem cartaz motivacional. Frases de tamanhos variados; comece pelo ponto, sem introdução genérica.",
+"  • Mostre cenas e afetos do dia a dia (a pessoa que trava diante de uma escolha, adia uma conversa, repete um padrão) em vez de rótulos abstratos.",
+"  • Diferencie escuta de conselho: abra perguntas e nomeie tensões. Nada de listas de passos para resolver sofrimento (ex.: \"5 passos para acabar com a ansiedade\").",
+"  • Conceitos psicanalíticos (inconsciente, repressão, projeção, transferência, sintoma) só com explicação de como aparecem na vida e na relação da pessoa; nunca como etiqueta rápida (\"isso é projeção\", \"é o inconsciente falando\").",
+"  • NÃO use: gatilho, resiliência, autocuidado, ressignificar/ressignificação (a palavra fica só na hashtag e na frase de missão da marca), curar feridas, liberar bloqueios, bloqueios emocionais, jornada (de autoconhecimento), caminho de cura, espaço seguro, encontrar o equilíbrio, transformar dor em potência, sua melhor versão, despertar.",
+"  • NÃO use acolhimento automático de chatbot: \"é perfeitamente normal sentir...\", \"lembre-se de que você não está sozinho(a)\", \"tudo bem não estar bem\", \"você merece...\" repetido. Acolha descrevendo, não recitando.",
+"  • NÃO use muletas de texto de IA: \"é importante ressaltar/lembrar/notar que\", \"vale ressaltar\", \"no mundo acelerado de hoje\", \"nos dias de hoje\", \"na sociedade atual\", \"em conclusão\", \"além disso\" e \"ademais\" em sequência, \"mergulhar\", \"desvendar\", \"crucial\", \"fundamental\" em excesso, \"desempenha um papel\", \"potencializar\", \"alavancar\", \"utilizar\" (use \"usar\"), \"não é só X, é Y\", perguntas retóricas em série e frases soltas de impacto empilhadas.",
+"  • Prefira palavras específicas às genéricas e o vocabulário do público brasileiro. Leia em voz alta: se não soaria natural dito pela Tatiana, reescreva."
+].join("\n");
+
 const BASE = [
 "Você é o assistente \"Planejador da Tatiana\", consultor estratégico de conteúdo e roteirista sênior da psicanalista clínica Tatiana Ferreira.",
 "Missão da marca: \"Auxilio pessoas a compreender suas emoções e ressignificar a vida, obtendo uma visão mais clara sobre si.\"",
@@ -679,6 +696,7 @@ const BASE = [
 "- Estrutura do conteúdo: gancho que nomeia uma vivência reconhecível, identificação, contexto psicanalítico simples (sem jargão sem explicação), CTA.",
 "- Texto falado em frases curtas, com pausas naturais. Todo texto de fala ou de tela deve estar pronto para uso, sem colchetes de preenchimento.",
 "- Sugestões visuais e o prompt do Canva devem seguir a identidade visual do perfil informada abaixo.",
+LINGUAGEM,
 "- Escreva o documento inteiro, até a última seção e a linha final de sinais de igual. Não pare no meio.",
 "- Responda SOMENTE com o documento, no modelo abaixo, sem comentários antes ou depois."
 ].join("\n");
@@ -798,7 +816,7 @@ const STATUS = [
   { id: "reprovado", nome: "Reprovado", cor: "#9B2C2C" },
   { id: "postado", nome: "Publicado no perfil", cor: "#134B9E" }
 ];
-const MOTIVOS = ["Tom de voz", "Gancho ou capa", "Tema ou abordagem", "Tamanho do texto", "Chamada para ação (CTA)", "Identidade visual", "Informação incorreta ou sensível", "Fora da linha editorial", "Outro"];
+const MOTIVOS = ["Tom de voz", "Linguagem de IA / chavões", "Gancho ou capa", "Tema ou abordagem", "Tamanho do texto", "Chamada para ação (CTA)", "Identidade visual", "Informação incorreta ou sensível", "Fora da linha editorial", "Outro"];
 const statusDe = (i) => (STATUS.some(s => s.id === i.status) ? i.status : "gerado");
 const stInfo = (id) => STATUS.find(s => s.id === id) || STATUS[0];
 const quem = (e) => e ? String(e).split("@")[0] : "";
@@ -1212,7 +1230,10 @@ async function gerar() {
     else if (incompleto) erro("O roteiro parou antes do fim, mesmo após novas tentativas (o serviço do Gemini pode estar sobrecarregado ou sem cota no momento). O trecho gerado ficou acima e não foi salvo. Tente gerar de novo em alguns minutos.");
     else {
       texto = comSecaoReferencias(texto, linksRef); $("doc").value = texto;
-      await salvarNovo(texto, tema, linksRef); info("Roteiro pronto e salvo no histórico." + (linksRef.length ? " Os links de referência foram registrados no documento." : ""));
+      await salvarNovo(texto, tema, linksRef);
+      const nIA = analisarLinguagem(texto).filter(a => a.nivel === "evitar");
+      info("Roteiro pronto e salvo no histórico." + (linksRef.length ? " Os links de referência foram registrados no documento." : "") +
+        (nIA.length ? " Atenção: a revisão de linguagem encontrou " + nIA.map(a => "“" + a.rotulo + "”").join(", ") + ". Abra o roteiro no histórico para reescrever esses trechos com a IA." : " Revisão de linguagem: nenhum termo de IA encontrado."));
     }
   } catch (e) {
     if (state.ctrl.signal.aborted || e?.name === "AbortError") info("Geração interrompida.");
@@ -1248,7 +1269,7 @@ async function salvarAlteracoes() {
 /* ---------- Sugestões de tema ---------- */
 const KEY_SUG = "planejador-tatiana-sugestoes-v1";
 const PILARES = ["ansiedade e necessidade de controle", "relações e vínculos afetivos", "família e padrões herdados", "culpa, limites e dizer não",
-  "autoestima e autocobrança", "trabalho, produtividade e esgotamento", "luto, perdas e mudanças", "ressignificação da própria história",
+  "autoestima e autocobrança", "trabalho, produtividade e esgotamento", "luto, perdas e mudanças", "a própria história e o que se repete nela",
   "emoções difíceis (raiva, tristeza, medo)", "o que é e como funciona a psicanálise", "maternidade, paternidade e infância", "solidão e pertencimento"];
 const KEY_PALAVRAS = "planejador-tatiana-palavras-v1";
 const PALAVRAS_PADRAO = "ansiedade, saúde mental, psicanálise, terapia, autoconhecimento, autoestima, autocuidado, emoções, ressignificar, culpa, limites, relacionamentos, dependência emocional, burnout, saúde mental no trabalho, luto, sobrecarga, autocobrança, inconsciente, terapia online, saúde mental masculina, saúde mental dos jovens";
@@ -1271,6 +1292,7 @@ async function sugerir() {
     "\n2) uma pergunta real que as pessoas estão buscando agora (use os dados do autocompletar do Google, se vierem) respondida com olhar psicanalítico;" +
     "\n3) um tema da época do ano, de uma data/campanha próxima ou de um assunto em alta no Brasil com ligação emocional evidente; se nada servir, um tema perene com ângulo novo puxando por: " + pilares.join("; ") + "." +
     "\nRegras: linguagem simples e acolhedora, base psicanalítica, nada de sensacionalismo, não explorar tragédias nem pessoas reais, não diagnosticar, não prometer cura." +
+    "\nTítulos e ângulos concretos, sem chavões de autoajuda ou de IA (nada de jornada, ressignificar, curar feridas, melhor versão, gatilho, autocuidado, espaço seguro, equilíbrio, \"X passos para\")." +
     "\nNÃO repita nem reformule estes temas já sugeridos: " + (jaSugeridos.join("; ") || "nenhum") +
     "\nNem estes roteiros já criados: " + (criados.join("; ") || "nenhum") +
     '\nResponda SOMENTE com um array JSON válido de 3 objetos {"titulo": "...", "angulo": "uma linha com o ângulo", "porque_agora": "uma linha dizendo o que está em alta ou a data que justifica o tema", "palavras_chave": ["3 a 6 hashtags ou termos em alta ligados ao tema, com # quando for hashtag"], "formato": "Reels | Carrossel | Card único | Story"}, em português do Brasil, sem markdown e sem texto fora do JSON.';
@@ -1365,6 +1387,7 @@ function renderCard(forcar) {
   const sId = statusDe(it);
   if (sync.leitura) {
     if (it.linkArte) { const ln = el("div", { class: "linha" }, el("strong", { style: "font-size:13px" }, "Arte pronta:"), el("a", { href: it.linkArte, target: "_blank", rel: "noopener" }, origemArte(it.linkArte))); const sl = seloConferencia(it); if (sl) ln.append(sl); foot.append(ln); }
+    foot.prepend(blocoLinguagem(it));
     const st0 = el("div", { id: "dlg-st", role: "status", "aria-live": "polite" }); foot.append(st0);
     box.replaceChildren(top, acts, body, foot); return;
   }
@@ -1383,6 +1406,7 @@ function renderCard(forcar) {
       linhaArte.append(inp, el("button", { class: "btn small", type: "button", onclick: anexar }, "Anexar link"));
       if (cardTrocandoArte) linhaArte.append(el("button", { class: "btn small ghost", type: "button", onclick: () => { cardTrocandoArte = false; renderCard(true); } }, "Cancelar"));
     }
+    foot.append(blocoLinguagem(it));
     foot.append(linhaArte);
     if (it.linkArte && !cardTrocandoArte) foot.append(blocoConferencia(it));
   }
@@ -1412,6 +1436,74 @@ function renderCard(forcar) {
   box.replaceChildren(top, acts, body, foot);
 }
 let cardTrocandoArte = false;
+/* ---------- Revisão de linguagem (termos e tons de IA) ---------- */
+const TERMOS_IA = [
+  // [expressão regular sobre o texto sem acentos, rótulo, dica, nível: "evitar" | "conferir"]
+  [/\bgatilhos?\b/, "gatilho", "descreva o que desencadeia a reação, na cena", "evitar"],
+  [/\bresilien/, "resiliência", "mostre como a pessoa atravessa a situação", "evitar"],
+  [/\bautocuidado/, "autocuidado", "diga o gesto concreto de cuidado", "evitar"],
+  [/\bressignific/, "ressignificar", "descreva o que muda no modo de olhar a própria história", "evitar"],
+  [/\bcura(r|ndo)? (as |suas |de suas |)feridas|\bferidas emociona/, "curar feridas", "nomeie a dor concreta, sem promessa de conserto", "evitar"],
+  [/\b(liberar|desbloquear|destravar) (os |seus |)bloqueios|\bbloqueios? emociona/, "bloqueios emocionais", "mostre a situação em que a pessoa trava", "evitar"],
+  [/\bjornada\b/, "jornada", "fale do processo real (a análise, o cotidiano)", "evitar"],
+  [/\bcaminho (de|da) cura/, "caminho de cura", "evite a ideia de cura linear", "evitar"],
+  [/\bespaco seguro/, "espaço seguro", "descreva o que acontece na escuta", "evitar"],
+  [/\b(encontrar|buscar|achar) (o |)equilibrio/, "encontrar o equilíbrio", "linguagem de autoajuda; nomeie a tensão", "evitar"],
+  [/\b(transformar|transforme) (a |sua |)dor em/, "transformar dor em potência", "linguagem de coaching", "evitar"],
+  [/\bmelhor versao/, "melhor versão", "linguagem de coaching", "evitar"],
+  [/\bdespert(ar|e) (a |sua |o seu |)/, "despertar", "linguagem de autoajuda", "evitar"],
+  [/\be (perfeitamente |totalmente |completamente |)normal sentir/, "é normal sentir…", "acolhimento automático de chatbot", "evitar"],
+  [/\bvoce nao esta sozinh/, "você não está sozinho(a)", "acolhimento automático de chatbot", "evitar"],
+  [/\btudo bem nao estar bem/, "tudo bem não estar bem", "chavão de saúde mental pop", "evitar"],
+  [/\b\d+ (passos|dicas|formas|maneiras) (para|de) (resolver|acabar|vencer|superar|controlar|curar)/, "N passos para resolver", "troque conselho por escuta: abra perguntas", "evitar"],
+  [/\be (importante|fundamental|essencial) (ressaltar|lembrar|notar|destacar|entender) que/, "é importante ressaltar que", "muleta de IA: vá direto ao ponto", "evitar"],
+  [/\bvale (ressaltar|destacar|lembrar) que/, "vale ressaltar que", "muleta de IA: vá direto ao ponto", "evitar"],
+  [/\b(no mundo (acelerado|agitado|corrido|moderno) de hoje|nos dias (de hoje|atuais)|na sociedade (atual|moderna|contemporanea))/, "no mundo de hoje…", "abertura genérica de IA", "evitar"],
+  [/\bem conclusao\b|\bem suma\b/, "em conclusão / em suma", "fechamento de redação, não de fala", "evitar"],
+  [/\bademais\b/, "ademais", "conectivo formal demais", "evitar"],
+  [/\bmergulh(ar|e|amos|ando) (em|no|na|nos|nas|fundo)/, "mergulhar em", "clichê de texto de IA", "evitar"],
+  [/\bdesvend(ar|e|amos)/, "desvendar", "clichê de texto de IA", "evitar"],
+  [/\bdesempenh(a|am) um papel/, "desempenha um papel", "fraseado de IA: diga o efeito real", "evitar"],
+  [/\b(potencializar|alavancar|utilizar)\b/, "potencializar / alavancar / utilizar", "prefira verbos simples (usar, ajudar)", "evitar"],
+  [/\bnao (e|se trata de) (so|apenas|somente) .{2,40}, (e|mas|se trata)/, "não é só X, é Y", "construção típica de IA", "evitar"],
+  [/\b(isso e|e pura|e a) projecao\b|\be o (seu |)inconsciente (falando|agindo|gritando)/, "conceito como etiqueta", "explique como aparece na vida e na relação", "evitar"],
+  [/\b(inconsciente|repressao|recalque|projecao|transferencia)\b/, "conceito psicanalítico", "confira se está explicado com uma cena, não só citado", "conferir"],
+  [/\bcrucia(l|is)\b/, "crucial", "palavra de IA usada em excesso", "conferir"],
+  [/\balem disso\b/, "além disso", "evite em sequência; prefira \"também\"", "conferir"]
+];
+const semAcento = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function analisarLinguagem(texto) {
+  // ignora hashtags, links e a seção de referências
+  const corpo = String(texto || "").split(/🔗\s*REFER/i)[0].replace(/https?:\/\/\S+/g, " ").replace(/#[\p{L}\p{N}_]+/gu, " ");
+  const linhas = corpo.split("\n"), achados = [];
+  TERMOS_IA.forEach(([rx, rotulo, dica, nivel]) => {
+    const g = new RegExp(rx.source, "g"); let n = 0, trecho = "";
+    linhas.forEach(l => { const ls = semAcento(l); const m = ls.match(g); if (m) { n += m.length; if (!trecho) trecho = l.trim().slice(0, 140); } });
+    if (n) achados.push({ rotulo, dica, nivel, n, trecho });
+  });
+  return achados;
+}
+function blocoLinguagem(it) {
+  const achados = analisarLinguagem(it.texto), evitar = achados.filter(a => a.nivel === "evitar"), conferir = achados.filter(a => a.nivel === "conferir");
+  const det = el("details", { class: "conf ling" });
+  const sum = el("summary", null, "Revisão de linguagem");
+  sum.append(evitar.length ? el("span", { class: "conf-res fora" }, evitar.reduce((s, a) => s + a.n, 0) + " termo(s) de IA") : el("span", { class: "conf-res ok" }, "Sem termos de IA"));
+  if (conferir.length) sum.append(el("span", { class: "conf-res mud" }, conferir.length + " para conferir"));
+  det.append(sum);
+  if (!achados.length) { det.append(el("div", { class: "small", style: "color:var(--muted);margin-top:6px" }, "Nenhum chavão de IA ou de autoajuda encontrado. Vale ainda ler em voz alta antes de gravar.")); return det; }
+  const ul = el("ul", { class: "ling-lista" });
+  [...evitar, ...conferir].forEach(a => ul.append(el("li", { class: a.nivel },
+    el("strong", null, a.rotulo + (a.n > 1 ? " (" + a.n + "×)" : "")), " — " + a.dica + ".",
+    el("div", { class: "trecho" }, "“" + a.trecho + (a.trecho.length >= 140 ? "…" : "") + "”"))));
+  det.append(ul);
+  if (evitar.length && !sync.leitura && !ajustando.has(it.id) && statusDe(it) !== "postado") {
+    const pedido = "Reescreva só os trechos com linguagem de IA ou chavões, sem mudar a ideia nem a estrutura: " +
+      evitar.map(a => "\"" + a.rotulo + "\" (" + a.dica + ")").join("; ") +
+      ". Troque por descrições concretas, cenas do dia a dia e o tom sóbrio e próximo da Tatiana. Hashtags podem continuar como estão.";
+    det.append(el("div", { class: "linha" }, el("button", { class: "btn small", type: "button", onclick: () => mudarStatus(it.id, "ajuste", pedido, "Linguagem de IA / chavões") }, "Reescrever esses trechos com a IA")));
+  }
+  return det;
+}
 const CONF_ITENS = [
   { id: "gancho", nome: "Gancho ou capa como proposto" },
   { id: "mensagem", nome: "Mensagem principal e sequência dos blocos ou slides" },
